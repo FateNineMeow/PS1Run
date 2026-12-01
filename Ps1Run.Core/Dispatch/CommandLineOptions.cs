@@ -138,6 +138,13 @@ namespace Ps1Run.Core.Dispatch
             }
 
             var intent = ResolveIntent(explicitIntents);
+
+            // 裸路径（无显式意图）等价于 --open，按设置分发（wiki 05 §2）
+            if (intent == LaunchIntent.None && explicitIntents.Count == 0 && path is not null)
+            {
+                intent = LaunchIntent.Open;
+            }
+
             return new CommandLineOptions(intent, path, help, errors);
         }
 

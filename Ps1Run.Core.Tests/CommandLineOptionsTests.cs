@@ -10,6 +10,7 @@ namespace Ps1Run.Core.Tests
             ExplicitAsk();
             RunEditConflict();
             LiteralDashPath();
+            BarePath();
             MachineIntents();
         }
 
@@ -36,8 +37,17 @@ namespace Ps1Run.Core.Tests
         private static void LiteralDashPath()
         {
             var options = CommandLineOptions.Parse(new[] { "--", "-tmp.ps1" });
-            Assert.Equal(LaunchIntent.None, options.Intent, "裸参数意图");
+            Assert.Equal(LaunchIntent.Open, options.Intent, "裸参数等价于 --open");
             Assert.Equal("-tmp.ps1", options.ScriptPath, "以 - 开头的文件名");
+        }
+
+        private static void BarePath()
+        {
+            var options = CommandLineOptions.Parse(
+                new[] { @"G:\MyCode\Hinata-WinUI\GitPull.ps1" });
+            Assert.Equal(LaunchIntent.Open, options.Intent, "直接输入路径等价于 --open");
+            Assert.Equal(@"G:\MyCode\Hinata-WinUI\GitPull.ps1", options.ScriptPath, "裸路径");
+            Assert.Equal(0, options.Errors.Count, "无错误");
         }
 
         private static void MachineIntents()
