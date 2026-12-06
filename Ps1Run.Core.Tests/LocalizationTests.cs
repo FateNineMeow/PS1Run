@@ -41,7 +41,7 @@ namespace Ps1Run.Core.Tests
             Assert.NotNull(entries, "解析结果不应为空");
             Assert.Equal("保存设置", entries!["Button.Save"], "Button.Save 文案应一致");
             Assert.Equal(DefaultStrings.ZhCn.Count, entries.Count, "生成的键数量应与内置文案一致");
-            Assert.Equal(LanguageCatalog.CurrentVersion, LanguageCatalog.ReadVersion(file), "新文件版本应为 2");
+            Assert.Equal(LanguageCatalog.CurrentVersion, LanguageCatalog.ReadVersion(file), "新文件版本应为当前语言包版本");
         }
 
         private static void UpgradesOldDefaultPack()

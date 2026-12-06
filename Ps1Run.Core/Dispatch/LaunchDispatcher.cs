@@ -41,11 +41,16 @@ namespace Ps1Run.Core.Dispatch
     /// </summary>
     public sealed class PickResult
     {
-        public PickResult(LaunchAction action, bool remember, bool rememberForScript = false)
+        public PickResult(
+            LaunchAction action,
+            bool remember,
+            bool rememberForScript = false,
+            ScriptUpgradeMode upgrade = ScriptUpgradeMode.None)
         {
             Action = action;
             Remember = remember;
             RememberForScript = rememberForScript;
+            Upgrade = upgrade;
         }
 
         public LaunchAction Action { get; }
@@ -53,6 +58,9 @@ namespace Ps1Run.Core.Dispatch
         public bool Remember { get; }
 
         public bool RememberForScript { get; }
+
+        /// <summary>执行前的脚本升级方式；不升级为 None。</summary>
+        public ScriptUpgradeMode Upgrade { get; }
 
         public static PickResult Cancel { get; } = new PickResult(LaunchAction.Cancel, false);
     }
@@ -134,12 +142,18 @@ namespace Ps1Run.Core.Dispatch
     /// <summary>分发结论。</summary>
     public sealed class DispatchDecision
     {
-        public DispatchDecision(LaunchAction action, string? scriptPath, int exitCode, string reason)
+        public DispatchDecision(
+            LaunchAction action,
+            string? scriptPath,
+            int exitCode,
+            string reason,
+            ScriptUpgradeMode upgrade = ScriptUpgradeMode.None)
         {
             Action = action;
             ScriptPath = scriptPath;
             ExitCode = exitCode;
             Reason = reason;
+            Upgrade = upgrade;
         }
 
         public LaunchAction Action { get; }
@@ -149,6 +163,9 @@ namespace Ps1Run.Core.Dispatch
         public int ExitCode { get; }
 
         public string Reason { get; }
+
+        /// <summary>执行前的脚本升级方式；不升级为 None。</summary>
+        public ScriptUpgradeMode Upgrade { get; }
     }
 
     /// <summary>执行程序解析结果（含自动模式的判型依据）。</summary>
@@ -275,6 +292,12 @@ namespace Ps1Run.Core.Dispatch
             switch (_settings.RunMode)
             {
                 case RunMode.Run:
+                    // “执行模式下也提示”：低版本脚本仍弹选择窗，让用户决定是否升级。
+                    if (ShouldPromptForUpgrade(scriptPath!))
+                    {
+                        return AskUser(scriptPath!);
+                    }
+
                     return new DispatchDecision(LaunchAction.Run, scriptPath, ExitCodes.Success, "运行方式=执行");
                 case RunMode.Edit:
                     return new DispatchDecision(LaunchAction.Edit, scriptPath, ExitCodes.Success, "运行方式=编辑");
@@ -335,7 +358,44 @@ namespace Ps1Run.Core.Dispatch
                 reason += "（记住此脚本）";
             }
 
-            return new DispatchDecision(result.Action, scriptPath, ExitCodes.Success, reason);
+            return new DispatchDecision(
+                result.Action,
+                scriptPath,
+                ExitCodes.Success,
+                reason,
+                result.Upgrade);
+        }
+
+        /// <summary>
+        /// 执行模式下的升级提示条件：两个开关都开启、脚本预判为 PS5 模式，且 PS7 可用。
+        /// 开关关闭或找不到 PS7 时保持原有“直接执行”行为。
+        /// </summary>
+        private bool ShouldPromptForUpgrade(string scriptPath)
+        {
+            if (!_settings.UpgradeAndRunEnabled || !_settings.UpgradeInRunModeEnabled)
+            {
+                return false;
+            }
+
+            var preview = PreviewPowerShell(scriptPath);
+            return preview.Edition == PowerShellEdition.Ps5
+                && Locate(PowerShellEdition.Ps7) is not null;
+        }
+
+        /// <summary>
+        /// 升级并运行时解析 PS7：优先使用已配置/自动探测到的 pwsh.exe，
+        /// 缺失时沿用人工指定流程。
+        /// </summary>
+        public PowerShellResolution? ResolvePowerShellForUpgrade(string scriptPath)
+        {
+            var encoding = SafeDetectEncoding(scriptPath);
+            var target = Locate(PowerShellEdition.Ps7);
+            if (target is not null)
+            {
+                return new PowerShellResolution(target, PowerShellEdition.Ps7, encoding);
+            }
+
+            return AskForPowerShell(PowerShellEdition.Ps7, encoding);
         }
 
         /// <summary>

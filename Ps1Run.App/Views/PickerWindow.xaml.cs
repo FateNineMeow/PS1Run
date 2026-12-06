@@ -1,9 +1,16 @@
 using System;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Ps1Run.App.Localization;
 using Ps1Run.App.Services;
 using Ps1Run.App.ViewModels;
+using Ps1Run.Core.Configuration;
 using Ps1Run.Core.Dispatch;
+using Ps1Run.Core.Settings;
 
 namespace Ps1Run.App.Views
 {
@@ -14,7 +21,12 @@ namespace Ps1Run.App.Views
     /// </summary>
     public partial class PickerWindow : Window
     {
+        private const byte VkCapital = 0x14;
+        private const byte ScanCodeCapital = 0x45;
+        private const uint KeyeventfKeyup = 0x0002;
+
         private readonly PickerViewModel _viewModel;
+        private bool _capsLockBeforeOpen;
 
         public PickerWindow()
             : this(new PickRequest(string.Empty))
@@ -47,7 +59,61 @@ namespace Ps1Run.App.Views
         private void OnSourceInitialized(object? sender, EventArgs e)
         {
             PickerPlacement.CenterOnCursorMonitor(this);
+
+            // 进入时开启大写锁定，关闭时还原为打开前的状态。
+            _capsLockBeforeOpen = Keyboard.IsKeyToggled(Key.CapsLock);
+            SetCapsLock(true);
         }
+
+        protected override void OnContentRendered(EventArgs e)
+        {
+            base.OnContentRendered(e);
+
+            // 运行脚本时弹窗可能没有前台权限，先激活并把焦点放到“执行”按钮；
+            // 再等首轮渲染结束后补一次，避免被调用方窗口抢回焦点。
+            ActivatePicker();
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(ActivatePicker));
+        }
+
+        private void ActivatePicker()
+        {
+            if (!IsVisible)
+            {
+                return;
+            }
+
+            if (!IsActive)
+            {
+                Activate();
+            }
+
+            SetForegroundWindow(new WindowInteropHelper(this).Handle);
+            RunButton.Focus();
+        }
+
+        [DllImport("user32.dll", SetLastError = false)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        protected override void OnClosed(EventArgs e)
+        {
+            SetCapsLock(_capsLockBeforeOpen);
+            base.OnClosed(e);
+        }
+
+        private static void SetCapsLock(bool on)
+        {
+            if (Keyboard.IsKeyToggled(Key.CapsLock) == on)
+            {
+                return;
+            }
+
+            keybd_event(VkCapital, ScanCodeCapital, 0, UIntPtr.Zero);
+            keybd_event(VkCapital, ScanCodeCapital, KeyeventfKeyup, UIntPtr.Zero);
+        }
+
+        [DllImport("user32.dll", SetLastError = false)]
+        private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
         protected override void OnPreviewKeyDown(KeyEventArgs e)
         {
@@ -58,6 +124,14 @@ namespace Ps1Run.App.Views
             {
                 e.Handled = true;
                 Complete(LaunchAction.Edit);
+                return;
+            }
+
+            // S = 打开设置
+            if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                e.Handled = true;
+                OpenSettings();
             }
         }
 
@@ -66,6 +140,48 @@ namespace Ps1Run.App.Views
         private void OnEditClick(object sender, RoutedEventArgs e) => Complete(LaunchAction.Edit);
 
         private void OnCancelClick(object sender, RoutedEventArgs e) => Complete(LaunchAction.Cancel);
+
+        /// <summary>
+        /// 打开设置窗口；关闭后重新读取配置并应用到当前选择窗，
+        /// 使策略、路径与升级开关的改动无需重开弹窗即可生效。
+        /// </summary>
+        private void OnSettingsClick(object sender, RoutedEventArgs e) => OpenSettings();
+
+        private void OpenSettings()
+        {
+            var store = new SettingsStore();
+            var configStore = new ConfigStore();
+
+            try
+            {
+                var window = new MainWindow
+                {
+                    Owner = this,
+                    DataContext = new MainViewModel(store, store.Load(), configStore, configStore.Load()),
+                };
+                window.ShowDialog();
+
+                _viewModel.ApplySettings(store.Load());
+            }
+            catch (IOException ex)
+            {
+                ShowSettingsError(ex.Message);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                ShowSettingsError(ex.Message);
+            }
+        }
+
+        private void ShowSettingsError(string message)
+        {
+            MessageBox.Show(
+                this,
+                LocalizationManager.Loc("Picker.SettingsOpenFailed") + message,
+                LocalizationManager.Loc("App.Title"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
 
         private void Complete(LaunchAction action)
         {

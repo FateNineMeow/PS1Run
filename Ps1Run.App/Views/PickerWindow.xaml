@@ -26,8 +26,18 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Text="{Binding DisplayName}"
-                   FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{Binding DisplayName}" VerticalAlignment="Center"
+                       FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <!-- 右上角设置入口：打开设置窗口，关闭后立即把新配置应用到当前选择窗 -->
+            <Button Grid.Column="1" Content="{loc:T Picker.Settings}" Padding="10,3" Margin="12,0,0,0"
+                    VerticalAlignment="Top" ToolTip="{loc:T Picker.SettingsTip}"
+                    Click="OnSettingsClick" />
+        </Grid>
         <TextBlock Grid.Row="1" Text="{Binding ScriptPath}" Margin="0,6,0,0"
                    Foreground="{DynamicResource App.ForegroundSecondary}" TextWrapping="Wrap" FontSize="12" />
 
@@ -55,6 +65,29 @@
         </Border>
 
         <StackPanel Grid.Row="3" Margin="0,14,0,0" VerticalAlignment="Top">
+            <!-- 低版本（PS5 模式）脚本升级选项：仅在设置开启时显示 -->
+            <Border Margin="0,0,0,10" Padding="10,8"
+                    CornerRadius="5" Background="{DynamicResource App.InfoCardBackground}"
+                    BorderBrush="{DynamicResource App.InfoCardBorder}" BorderThickness="1"
+                    Visibility="{Binding ShowUpgradeOption, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{loc:T Picker.UpgradeTitle}" FontSize="12" FontWeight="SemiBold" />
+                    <CheckBox Margin="0,6,0,0"
+                              IsChecked="{Binding UpgradeEnabled, Mode=TwoWay}"
+                              IsEnabled="{Binding IsUpgradeAvailable}"
+                              Content="{loc:T Picker.UpgradeCheckbox}"
+                              ToolTip="{loc:T Picker.UpgradeTip}" />
+                    <CheckBox Margin="24,6,0,0"
+                              IsChecked="{Binding PermanentUpgrade, Mode=TwoWay}"
+                              Content="{loc:T Picker.UpgradePermanent}"
+                              ToolTip="{loc:T Picker.UpgradePermanentTip}"
+                              Visibility="{Binding ShowPermanentOption, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock Text="{Binding UpgradeStateText}" Margin="0,4,0,0"
+                               FontSize="11" Foreground="{DynamicResource App.ForegroundSecondary}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
             <!-- 执行程序/编辑器配置缺失或路径失效时的红字提醒 -->
             <TextBlock Text="{Binding ConfigWarningText}" Margin="0,0,0,10"
                        FontSize="11" Foreground="{DynamicResource App.WarningForeground}" TextWrapping="Wrap"
@@ -73,8 +106,8 @@
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="{loc:T Picker.Cancel}" d:DesignText.Text="取消 (Esc)" Padding="16,6" IsCancel="True" Click="OnCancelClick" />
             <Button Content="{loc:T Picker.Edit}" d:DesignText.Text="编辑 (E)" Padding="16,6" Margin="8,0,0,0" Click="OnEditClick" />
-            <Button Content="{loc:T Picker.Run}" d:DesignText.Text="执行 (Enter)" Padding="16,6" Margin="8,0,0,0"
-                    IsDefault="True" Click="OnRunClick" />
+            <Button x:Name="RunButton" Content="{loc:T Picker.Run}" d:DesignText.Text="执行 (Enter)"
+                    Padding="16,6" Margin="8,0,0,0" IsDefault="True" Click="OnRunClick" />
         </StackPanel>
     </Grid>
 </Window>

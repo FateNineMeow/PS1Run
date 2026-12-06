@@ -319,6 +319,41 @@ namespace Ps1Run.App.ViewModels
             }
         }
 
+        /// <summary>升级并运行：开启后，选择窗会为 PS5 模式的低版本脚本提供升级选项。</summary>
+        public bool UpgradeAndRunEnabled
+        {
+            get => _settings.UpgradeAndRunEnabled;
+            set
+            {
+                if (_settings.UpgradeAndRunEnabled == value)
+                {
+                    return;
+                }
+
+                _settings = _settings with { UpgradeAndRunEnabled = value };
+                AutoSave();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(UpgradeInRunModeEnabled));
+            }
+        }
+
+        /// <summary>执行模式下也提示：运行方式为“执行”时，低版本脚本同样弹选择窗。</summary>
+        public bool UpgradeInRunModeEnabled
+        {
+            get => _settings.UpgradeInRunModeEnabled;
+            set
+            {
+                if (_settings.UpgradeInRunModeEnabled == value)
+                {
+                    return;
+                }
+
+                _settings = _settings with { UpgradeInRunModeEnabled = value };
+                AutoSave();
+                OnPropertyChanged();
+            }
+        }
+
         public AppSettings CurrentSettings => _settings;
 
         /// <summary>按路径关键字过滤后的规则列表。</summary>

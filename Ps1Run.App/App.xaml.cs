@@ -149,7 +149,7 @@ namespace Ps1Run.App
                 }
 
                 return decision.Action == LaunchAction.Run
-                    ? RunScript(dispatcher, decision.ScriptPath!)
+                    ? RunScript(dispatcher, decision.ScriptPath!, decision.Upgrade)
                     : OpenInEditor(dispatcher, decision.ScriptPath!);
             }
             catch (Exception ex)
@@ -160,26 +160,77 @@ namespace Ps1Run.App
             }
         }
 
-        private static int RunScript(LaunchDispatcher dispatcher, string scriptPath)
+        private static int RunScript(
+            LaunchDispatcher dispatcher,
+            string scriptPath,
+            ScriptUpgradeMode upgrade)
         {
-            var resolution = dispatcher.ResolvePowerShell(scriptPath);
-            if (resolution is null)
+            PowerShellResolution? resolution;
+            if (upgrade != ScriptUpgradeMode.None)
             {
-                DiagnosticsLog.Error("未找到可用的 PowerShell（PS5 / PS7 都缺失）");
-                ReportError("未找到可用的 PowerShell，请在设置中指定解释器路径。");
-                return ExitCodes.NoInteractiveDesktop;
+                // 升级并运行：强制解析 PS7，不沿用 PS5 策略。
+                resolution = dispatcher.ResolvePowerShellForUpgrade(scriptPath);
+                if (resolution is null)
+                {
+                    DiagnosticsLog.Error("升级并运行失败：未找到 PowerShell 7");
+                    ReportError("未找到 PowerShell 7，无法升级脚本；请安装或在设置中指定 pwsh.exe。");
+                    return ExitCodes.NoInteractiveDesktop;
+                }
+            }
+            else
+            {
+                resolution = dispatcher.ResolvePowerShell(scriptPath);
+                if (resolution is null)
+                {
+                    DiagnosticsLog.Error("未找到可用的 PowerShell（PS5 / PS7 都缺失）");
+                    ReportError("未找到可用的 PowerShell，请在设置中指定解释器路径。");
+                    return ExitCodes.NoInteractiveDesktop;
+                }
+            }
+
+            var upgradeResult = ScriptUpgrader.Upgrade(scriptPath, upgrade);
+            if (upgradeResult.Error is not null)
+            {
+                DiagnosticsLog.Error(
+                    "升级脚本失败：mode=" + upgrade + " path=" + scriptPath + " → " + upgradeResult.Error);
+                ReportError("升级脚本失败：" + upgradeResult.Error);
+                return ExitCodes.UnexpectedError;
             }
 
             DiagnosticsLog.Info(
                 "执行：edition=" + resolution.Edition
                 + " encoding=" + (resolution.Encoding?.ToString() ?? "<固定策略>")
+                + " upgrade=" + upgrade
+                + (upgradeResult.Converted ? " converted=true backup=" + upgradeResult.BackupPath : string.Empty)
                 + " exe=" + resolution.Target.ExecutablePath
                 + (string.IsNullOrEmpty(resolution.Note) ? string.Empty : " note=" + resolution.Note));
 
             var result = new ProcessLauncher().StartPowerShell(resolution.Target, scriptPath);
             if (result.Started)
             {
+                // 仅此次升级：等脚本结束后还原原始编码，避免永久改动用户文件。
+                if (upgrade == ScriptUpgradeMode.Temporary && upgradeResult.Converted)
+                {
+                    try
+                    {
+                        result.Process?.WaitForExit();
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // 进程句柄已不可用，直接尝试还原。
+                    }
+                    finally
+                    {
+                        ScriptUpgrader.Restore(scriptPath, upgradeResult.BackupPath);
+                    }
+                }
+
                 return ExitCodes.Success;
+            }
+
+            if (upgrade == ScriptUpgradeMode.Temporary && upgradeResult.Converted)
+            {
+                ScriptUpgrader.Restore(scriptPath, upgradeResult.BackupPath);
             }
 
             DiagnosticsLog.Error("启动 PowerShell 失败：" + result.Error);

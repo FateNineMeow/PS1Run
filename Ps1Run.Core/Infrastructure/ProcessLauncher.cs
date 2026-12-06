@@ -10,11 +10,12 @@ namespace Ps1Run.Core.Infrastructure
     /// <summary>进程启动结果。</summary>
     public sealed class ProcessLaunchResult
     {
-        public ProcessLaunchResult(bool started, int? processId, string? error)
+        public ProcessLaunchResult(bool started, int? processId, string? error, Process? process = null)
         {
             Started = started;
             ProcessId = processId;
             Error = error;
+            Process = process;
         }
 
         public bool Started { get; }
@@ -22,6 +23,9 @@ namespace Ps1Run.Core.Infrastructure
         public int? ProcessId { get; }
 
         public string? Error { get; }
+
+        /// <summary>已启动的进程对象，供“临时升级”等待脚本结束后还原文件。</summary>
+        public Process? Process { get; }
     }
 
     /// <summary>
@@ -77,7 +81,7 @@ namespace Ps1Run.Core.Infrastructure
                     "目标进程已启动：exe=" + info.FileName
                     + " pid=" + (process?.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "<未知>")
                     + " cwd=" + info.WorkingDirectory);
-                return new ProcessLaunchResult(true, process?.Id, null);
+                return new ProcessLaunchResult(true, process?.Id, null, process);
             }
             catch (Win32Exception ex)
             {

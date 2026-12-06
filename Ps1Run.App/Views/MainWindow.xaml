@@ -159,34 +159,29 @@
 
         <TabControl Grid.Row="1" Style="{StaticResource MainTabControlStyle}">
 
-            <!-- ============ 常规：双击行为 ============ -->
-            <TabItem Header="{loc:T Tab.General}">
+            <!-- ============ 执行环境：解释器、路径与自动识别 ============ -->
+            <TabItem Header="{loc:T Tab.Execution}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,0,6,0">
-
-                        <GroupBox Header="{loc:T Group.RunMode}" Padding="12" Margin="0,0,0,12">
-                            <StackPanel>
-                                <ComboBox SelectedIndex="{Binding RunModeIndex, Mode=TwoWay}">
-                                    <ComboBoxItem Content="{loc:T RunMode.Run}" />
-                                    <ComboBoxItem Content="{loc:T RunMode.Edit}" />
-                                    <ComboBoxItem Content="{loc:T RunMode.Ask}" />
-                                </ComboBox>
-                                <TextBlock Margin="0,8,0,0" Foreground="{DynamicResource App.ForegroundSecondary}"
-                                           TextWrapping="Wrap" Text="{loc:T Hint.RunMode}" />
-                            </StackPanel>
-                        </GroupBox>
-
                         <!-- 执行程序与编辑器同组：三者都属于"双击脚本时交给谁"，放在一处便于对照 -->
                         <GroupBox Header="{loc:T Group.Executor}" Padding="12" Margin="0,0,0,12">
                             <StackPanel>
-                                <ComboBox SelectedIndex="{Binding PolicyIndex, Mode=TwoWay}">
-                                    <ComboBoxItem Content="{loc:T Policy.Ps5}" />
-                                    <ComboBoxItem Content="{loc:T Policy.Ps7}" />
-                                    <ComboBoxItem Content="{loc:T Policy.Auto}" />
-                                </ComboBox>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" MinWidth="80" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{loc:T Label.Policy}"
+                                               VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <ComboBox Grid.Column="1" SelectedIndex="{Binding PolicyIndex, Mode=TwoWay}">
+                                        <ComboBoxItem Content="{loc:T Policy.Ps5}" />
+                                        <ComboBoxItem Content="{loc:T Policy.Ps7}" />
+                                        <ComboBoxItem Content="{loc:T Policy.Auto}" />
+                                    </ComboBox>
+                                </Grid>
                                 <TextBlock Margin="0,8,0,0" Foreground="{DynamicResource App.ForegroundSecondary}"
-                                           TextWrapping="Wrap" Text="{loc:T Hint.Executor}" />
-                                <Grid Margin="0,8,0,0">
+                                           FontSize="12" TextWrapping="Wrap" Text="{loc:T Hint.Executor}" />
+                                <Grid Margin="0,12,0,0">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
@@ -239,11 +234,50 @@
                                            Text="{Binding DetectionText}" />
                             </Grid>
                         </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <!-- ============ 双击与升级：运行行为与低版本升级 ============ -->
+            <TabItem Header="{loc:T Tab.Behavior}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,6,0">
+                        <GroupBox Header="{loc:T Group.RunMode}" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" MinWidth="80" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{loc:T Label.RunModeChoice}"
+                                               VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <ComboBox Grid.Column="1" SelectedIndex="{Binding RunModeIndex, Mode=TwoWay}">
+                                        <ComboBoxItem Content="{loc:T RunMode.Run}" />
+                                        <ComboBoxItem Content="{loc:T RunMode.Edit}" />
+                                        <ComboBoxItem Content="{loc:T RunMode.Ask}" />
+                                    </ComboBox>
+                                </Grid>
+                                <TextBlock Margin="0,8,0,0" Foreground="{DynamicResource App.ForegroundSecondary}"
+                                           FontSize="12" TextWrapping="Wrap" Text="{loc:T Hint.RunMode}" />
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="{loc:T Group.Upgrade}" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox Content="{loc:T Label.UpgradeAndRun}"
+                                          IsChecked="{Binding UpgradeAndRunEnabled, Mode=TwoWay}" />
+                                <TextBlock Margin="24,6,0,0" Foreground="{DynamicResource App.ForegroundSecondary}"
+                                           FontSize="12" TextWrapping="Wrap" Text="{loc:T Hint.UpgradeAndRun}" />
+                                <CheckBox Content="{loc:T Label.UpgradeInRunMode}" Margin="0,14,0,0"
+                                          IsChecked="{Binding UpgradeInRunModeEnabled, Mode=TwoWay}"
+                                          IsEnabled="{Binding UpgradeAndRunEnabled}" />
+                                <TextBlock Margin="24,6,0,0" Foreground="{DynamicResource App.ForegroundSecondary}"
+                                           FontSize="12" TextWrapping="Wrap" Text="{loc:T Hint.UpgradeInRunMode}" />
+                            </StackPanel>
+                        </GroupBox>
 
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-
             <!-- ============ 脚本规则 ============ -->
             <TabItem Header="{loc:T Tab.Rules}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -251,22 +285,20 @@
 
                         <GroupBox Header="{loc:T Group.RuleCriteria}" Padding="12" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="{loc:T Hint.RulePathAlways}" Margin="0,0,0,8"
-                                           Foreground="{DynamicResource App.ForegroundSecondary}" TextWrapping="Wrap" />
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    
-                                <CheckBox Content="{loc:T Label.RuleSize}" Margin="0,0,0,6"
-                                          IsChecked="{Binding RuleMatchSize, Mode=TwoWay}" />
-                                <CheckBox Content="{loc:T Label.RuleModifiedTime}" Margin="0,0,0,6"
-                                          IsChecked="{Binding RuleMatchModifiedTime, Mode=TwoWay}" />
-                                          </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                <CheckBox Content="{loc:T Label.RuleHash}"
-                                          IsChecked="{Binding RuleMatchHash, Mode=TwoWay}" />
-                                <TextBlock Text="{loc:T Hint.RuleHash}" Margin="0,6,0,0"
+                                <TextBlock Text="{loc:T Hint.RulePathAlways}" Margin="0,0,0,10"
+                                           Foreground="{DynamicResource App.ForegroundSecondary}"
+                                           FontSize="12" TextWrapping="Wrap" />
+                                <WrapPanel Margin="0,0,0,4">
+                                    <CheckBox Content="{loc:T Label.RuleSize}" Margin="0,0,24,6"
+                                              IsChecked="{Binding RuleMatchSize, Mode=TwoWay}" />
+                                    <CheckBox Content="{loc:T Label.RuleModifiedTime}" Margin="0,0,24,6"
+                                              IsChecked="{Binding RuleMatchModifiedTime, Mode=TwoWay}" />
+                                    <CheckBox Content="{loc:T Label.RuleHash}" Margin="0,0,0,6"
+                                              IsChecked="{Binding RuleMatchHash, Mode=TwoWay}" />
+                                </WrapPanel>
+                                <TextBlock Text="{loc:T Hint.RuleHash}" Margin="24,0,0,0"
                                            FontSize="11" Foreground="{DynamicResource App.ForegroundMuted}"
                                            TextWrapping="Wrap" />
-                                                     </StackPanel>
                             </StackPanel>
                         </GroupBox>
 

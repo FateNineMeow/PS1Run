@@ -18,10 +18,15 @@ namespace Ps1Run.App.ViewModels
     /// </summary>
     public sealed class PickerViewModel : INotifyPropertyChanged
     {
-        private readonly PowerShellPreview? _powerShell;
-        private readonly string _configWarningText;
+        private PowerShellPreview? _powerShell;
+        private string _configWarningText;
+        private AppSettings? _settings;
+        private bool _showUpgradeOption;
+        private bool _isUpgradeAvailable;
         private bool _rememberChoice;
         private bool _rememberForScript;
+        private bool _upgradeEnabled;
+        private bool _permanentUpgrade;
 
         public PickerViewModel(PickRequest request)
         {
@@ -30,8 +35,10 @@ namespace Ps1Run.App.ViewModels
             DisplayName = string.IsNullOrWhiteSpace(ScriptPath)
                 ? L("Picker.NoScript")
                 : Path.GetFileName(ScriptPath);
+            _settings = request.Settings;
             _powerShell = request.PowerShell;
-            _configWarningText = BuildConfigWarning(request.Settings);
+            _configWarningText = BuildConfigWarning(_settings);
+            RefreshUpgradeState();
         }
 
         public PickerViewModel(string scriptPath)
@@ -109,6 +116,120 @@ namespace Ps1Run.App.ViewModels
 
         public bool HasPowerShellWarning => !string.IsNullOrWhiteSpace(PowerShellWarning);
 
+        /// <summary>是否显示“升级并运行”三态选项（开关开启且脚本预判为 PS5 模式）。</summary>
+        public bool ShowUpgradeOption => _showUpgradeOption;
+
+        /// <summary>是否找到了 PS7；找不到时选项仍显示但不可选，并给出说明。</summary>
+        public bool IsUpgradeAvailable => _isUpgradeAvailable;
+
+        /// <summary>
+        /// 设置窗口关闭后重新载入配置：刷新解释器预判、升级选项与配置提醒，
+        /// 让当前选择窗立即反映新设置，无需重新打开。
+        /// </summary>
+        public void ApplySettings(AppSettings? settings)
+        {
+            if (settings is null)
+            {
+                return;
+            }
+
+            _settings = settings;
+            _powerShell = new LaunchDispatcher(settings).PreviewPowerShell(ScriptPath);
+            _configWarningText = BuildConfigWarning(settings);
+            RefreshUpgradeState();
+
+            OnPropertyChanged(nameof(PowerShellBadgeText));
+            OnPropertyChanged(nameof(PowerShellTitle));
+            OnPropertyChanged(nameof(PowerShellDetail));
+            OnPropertyChanged(nameof(PowerShellPath));
+            OnPropertyChanged(nameof(PowerShellWarning));
+            OnPropertyChanged(nameof(HasPowerShellWarning));
+            OnPropertyChanged(nameof(ShowUpgradeOption));
+            OnPropertyChanged(nameof(IsUpgradeAvailable));
+            OnPropertyChanged(nameof(ShowPermanentOption));
+            OnPropertyChanged(nameof(UpgradeStateText));
+            OnPropertyChanged(nameof(ConfigWarningText));
+            OnPropertyChanged(nameof(HasConfigWarning));
+        }
+
+        /// <summary>按当前设置重算升级选项的可见性与可用性。</summary>
+        private void RefreshUpgradeState()
+        {
+            _showUpgradeOption = _settings?.UpgradeAndRunEnabled == true
+                && _powerShell?.Edition == PowerShellEdition.Ps5;
+            _isUpgradeAvailable = _showUpgradeOption
+                && new PowerShellLocator().Locate(
+                    PowerShellEdition.Ps7,
+                    _settings?.CustomPs7Path) is not null;
+        }
+
+        /// <summary>主开关：勾选后本次改用 PS7 运行（不勾选则保持 PS5）。</summary>
+        public bool UpgradeEnabled
+        {
+            get => _upgradeEnabled;
+            set
+            {
+                if (_upgradeEnabled == value)
+                {
+                    return;
+                }
+
+                _upgradeEnabled = value;
+
+                // 关闭主开关时复位子选项，避免下次开启时误触“永久转换”。
+                if (!value && _permanentUpgrade)
+                {
+                    _permanentUpgrade = false;
+                    OnPropertyChanged(nameof(PermanentUpgrade));
+                }
+
+                OnPropertyChanged(nameof(UpgradeEnabled));
+                OnPropertyChanged(nameof(ShowPermanentOption));
+                OnPropertyChanged(nameof(UpgradeStateText));
+            }
+        }
+
+        /// <summary>子选项：勾选后备份原文件并永久转换；不勾选则只在本次运行期间临时转换。</summary>
+        public bool PermanentUpgrade
+        {
+            get => _permanentUpgrade;
+            set
+            {
+                if (_permanentUpgrade == value)
+                {
+                    return;
+                }
+
+                _permanentUpgrade = value;
+                OnPropertyChanged(nameof(PermanentUpgrade));
+                OnPropertyChanged(nameof(UpgradeStateText));
+            }
+        }
+
+        /// <summary>仅在主开关开启且 PS7 可用时，显示“永久保存转换结果”子选项。</summary>
+        public bool ShowPermanentOption => _upgradeEnabled && IsUpgradeAvailable;
+
+        /// <summary>当前选择对应的说明文字，随两个勾选框即时变化。</summary>
+        public string UpgradeStateText
+        {
+            get
+            {
+                if (!IsUpgradeAvailable)
+                {
+                    return L("Picker.UpgradeUnavailable");
+                }
+
+                if (!_upgradeEnabled)
+                {
+                    return L("Picker.UpgradeState.None");
+                }
+
+                return _permanentUpgrade
+                    ? L("Picker.UpgradeState.Permanent")
+                    : L("Picker.UpgradeState.Temporary");
+            }
+        }
+
         /// <summary>执行程序/编辑器配置缺失或路径失效时的提醒；无提醒时为空。</summary>
         public string ConfigWarningText => _configWarningText;
 
@@ -165,10 +286,20 @@ namespace Ps1Run.App.ViewModels
         {
             // 取消不记住任何偏好（wiki 05 §6）
             var confirmed = action != LaunchAction.Cancel;
+            var upgrade = !confirmed
+                || !ShowUpgradeOption
+                || !IsUpgradeAvailable
+                || !_upgradeEnabled
+                ? ScriptUpgradeMode.None
+                : _permanentUpgrade
+                    ? ScriptUpgradeMode.Permanent
+                    : ScriptUpgradeMode.Temporary;
+
             return new PickResult(
                 action,
                 confirmed && RememberChoice,
-                confirmed && RememberForScript);
+                confirmed && RememberForScript,
+                upgrade);
         }
 
         /// <summary>
@@ -233,6 +364,9 @@ namespace Ps1Run.App.ViewModels
                 _ => L("Encoding.Unknown"),
             };
         }
+
+        private void OnPropertyChanged(string propertyName) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
         private static string L(string key) => LocalizationManager.Instance.Get(key);
     }

@@ -32,6 +32,18 @@ namespace Ps1Run.Core.Settings
 
         public string? CustomEditorPath { get; init; }
 
+        /// <summary>
+        /// 升级并运行：运行 PS5 模式的低版本脚本时，在选择窗提供升级选项。
+        /// 默认关闭，只有显式开启后才会出现该选项。
+        /// </summary>
+        public bool UpgradeAndRunEnabled { get; init; }
+
+        /// <summary>
+        /// 执行模式下也提示：运行方式为“执行”时，遇到 PS5 模式的低版本脚本仍弹选择窗。
+        /// 仅在 <see cref="UpgradeAndRunEnabled"/> 开启时生效。
+        /// </summary>
+        public bool UpgradeInRunModeEnabled { get; init; }
+
         /// <summary>脚本规则匹配标准：文件路径始终参与匹配，以下三项可配置。</summary>
         public bool RuleMatchSize { get; init; } = true;
 
