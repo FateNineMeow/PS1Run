@@ -19,7 +19,7 @@ namespace Ps1Run.Core.Localization
         /// 语言包版本号。语言包结构或键集合有较大变化时递增；
         /// 语言文件缺少该版本号（或低于当前值）说明是旧语言包，界面会提示更新。
         /// </summary>
-        public const int PackVersion = 5;
+        public const int PackVersion = 6;
 
         /// <summary>语言包中记录版本号的保留键（不是界面文案，加载时会被剔除）。</summary>
         public const string PackVersionKey = "Version";
@@ -112,10 +112,13 @@ namespace Ps1Run.Core.Localization
                 ["Hint.Executor"] = "自动模式按脚本编码选择：UTF-8 / UTF-16 使用 PS7，ANSI（GBK）使用 PS5。未找到时可手动指定下方路径。",
                 ["Hint.UpgradeAndRun"] = "勾选后，运行脚本时自动检查是否为 PS5 模式；若是，选择窗会显示升级选项。",
                 ["Hint.UpgradeInRunMode"] = "运行方式为“执行”时，遇到 PS5 模式脚本也会弹出选择窗，由你决定是否升级。",
+                ["Group.AdminRun"] = "管理员运行",
+                ["Hint.AllowElevatedRun"] = "开启后，在选择窗按住 Ctrl 再点「执行」（或按 Ctrl+Enter），将弹出 UAC 并以管理员权限运行脚本。",
                 ["Label.RunModeChoice"] = "处理方式",
                 ["Label.Policy"] = "解释器策略",
                 ["Label.UpgradeAndRun"] = "升级并运行",
                 ["Label.UpgradeInRunMode"] = "执行模式下也弹窗",
+                ["Label.AllowElevatedRun"] = "允许以管理员权限运行脚本",
                 ["Label.Ps5"] = "PS5.1",
                 ["Label.Ps7"] = "PS7+",
                 ["Button.Browse"] = "浏览…",
@@ -262,6 +265,7 @@ namespace Ps1Run.Core.Localization
                 ["Picker.Remember"] = "以后都这样处理（不再询问）",
                 ["Picker.RememberScript"] = "以后都这样处理（仅此脚本）",
                 ["Picker.RememberScriptTip"] = "按当前判断标准记录到 rule.txt；文件变化后可能不再命中。",
+                ["Picker.AdminRunTip"] = "按住 Ctrl：以管理员权限运行",
                 ["Picker.Cancel"] = "取消 (Esc)",
                 ["Picker.Edit"] = "编辑 (E)",
                 ["Picker.Run"] = "执行 (Enter)",

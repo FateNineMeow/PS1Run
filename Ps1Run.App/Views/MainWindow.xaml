@@ -275,6 +275,15 @@
                             </StackPanel>
                         </GroupBox>
 
+                        <GroupBox Header="{loc:T Group.AdminRun}" Padding="12">
+                            <StackPanel>
+                                <CheckBox Content="{loc:T Label.AllowElevatedRun}"
+                                          IsChecked="{Binding AllowElevatedRun, Mode=TwoWay}" />
+                                <TextBlock Margin="24,6,0,0" Foreground="{DynamicResource App.ForegroundSecondary}"
+                                           FontSize="12" TextWrapping="Wrap" Text="{loc:T Hint.AllowElevatedRun}" />
+                            </StackPanel>
+                        </GroupBox>
+
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

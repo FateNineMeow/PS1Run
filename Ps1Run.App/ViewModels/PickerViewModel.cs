@@ -116,6 +116,9 @@ namespace Ps1Run.App.ViewModels
 
         public bool HasPowerShellWarning => !string.IsNullOrWhiteSpace(PowerShellWarning);
 
+        /// <summary>设置里是否允许以管理员权限运行脚本；关闭时按住 Ctrl 不会出现管理员执行。</summary>
+        public bool AllowElevatedRun => _settings?.AllowElevatedRun == true;
+
         /// <summary>是否显示“升级并运行”三态选项（开关开启且脚本预判为 PS5 模式）。</summary>
         public bool ShowUpgradeOption => _showUpgradeOption;
 
@@ -150,6 +153,7 @@ namespace Ps1Run.App.ViewModels
             OnPropertyChanged(nameof(UpgradeStateText));
             OnPropertyChanged(nameof(ConfigWarningText));
             OnPropertyChanged(nameof(HasConfigWarning));
+            OnPropertyChanged(nameof(AllowElevatedRun));
         }
 
         /// <summary>按当前设置重算升级选项的可见性与可用性。</summary>
@@ -240,24 +244,22 @@ namespace Ps1Run.App.ViewModels
 
         public string PackWarningText => HasPackWarning ? L("Picker.PackWarning") : string.Empty;
 
-        /// <summary>全局记住：修改 RunMode，以后所有脚本都不再询问。</summary>
+        /// <summary>
+        /// 全局记住：修改 RunMode，以后所有脚本都不再询问。
+        /// 该选项在界面上随“仅此脚本”一起出现，因此未勾选“仅此脚本”时不接受其为 true。
+        /// </summary>
         public bool RememberChoice
         {
             get => _rememberChoice;
             set
             {
-                if (_rememberChoice == value)
+                if (_rememberChoice == value || (value && !_rememberForScript))
                 {
                     return;
                 }
 
                 _rememberChoice = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RememberChoice)));
-                if (value && _rememberForScript)
-                {
-                    _rememberForScript = false;
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RememberForScript)));
-                }
             }
         }
 
@@ -274,7 +276,9 @@ namespace Ps1Run.App.ViewModels
 
                 _rememberForScript = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RememberForScript)));
-                if (value && _rememberChoice)
+
+                // 取消“仅此脚本”时一并复位“不再询问”，避免已隐藏的选项仍然生效
+                if (!value && _rememberChoice)
                 {
                     _rememberChoice = false;
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RememberChoice)));
@@ -282,7 +286,7 @@ namespace Ps1Run.App.ViewModels
             }
         }
 
-        public PickResult ToResult(LaunchAction action)
+        public PickResult ToResult(LaunchAction action, bool elevated = false)
         {
             // 取消不记住任何偏好（wiki 05 §6）
             var confirmed = action != LaunchAction.Cancel;
@@ -299,7 +303,8 @@ namespace Ps1Run.App.ViewModels
                 action,
                 confirmed && RememberChoice,
                 confirmed && RememberForScript,
-                upgrade);
+                upgrade,
+                confirmed && elevated && AllowElevatedRun);
         }
 
         /// <summary>

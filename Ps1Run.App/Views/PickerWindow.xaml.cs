@@ -49,6 +49,7 @@ namespace Ps1Run.App.Views
             _viewModel = new PickerViewModel(request);
             DataContext = _viewModel;
             SourceInitialized += OnSourceInitialized;
+            UpdateAdminHint();
         }
 
         /// <summary>ShowDialog 结束后的结果；null 表示取消/未选择。</summary>
@@ -101,6 +102,12 @@ namespace Ps1Run.App.Views
             base.OnClosed(e);
         }
 
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            UpdateAdminHint();
+        }
+
         private static void SetCapsLock(bool on)
         {
             if (Keyboard.IsKeyToggled(Key.CapsLock) == on)
@@ -119,6 +126,20 @@ namespace Ps1Run.App.Views
         {
             base.OnPreviewKeyDown(e);
 
+            // 按下 / 松开 Ctrl 时刷新“执行”按钮上的管理员图标
+            if (e.Key == Key.LeftCtrl || e.Key == Key.RightCtrl)
+            {
+                UpdateAdminHint();
+            }
+
+            // Ctrl+Enter 等同于按住 Ctrl 点击“执行”（默认按钮未必响应带修饰键的 Enter）
+            if (IsCtrlDown && (e.Key == Key.Enter || (e.Key == Key.System && e.SystemKey == Key.Enter)))
+            {
+                e.Handled = true;
+                Complete(LaunchAction.Run, _viewModel.AllowElevatedRun);
+                return;
+            }
+
             // E = 编辑（Enter / Esc 由 IsDefault / IsCancel 处理）
             if (e.Key == Key.E && Keyboard.Modifiers == ModifierKeys.None)
             {
@@ -135,7 +156,33 @@ namespace Ps1Run.App.Views
             }
         }
 
-        private void OnRunClick(object sender, RoutedEventArgs e) => Complete(LaunchAction.Run);
+        protected override void OnPreviewKeyUp(KeyEventArgs e)
+        {
+            base.OnPreviewKeyUp(e);
+
+            if (e.Key == Key.LeftCtrl || e.Key == Key.RightCtrl)
+            {
+                UpdateAdminHint();
+            }
+        }
+
+        /// <summary>当前是否按住 Ctrl（Ctrl+执行 = 以管理员权限运行）。</summary>
+        private static bool IsCtrlDown =>
+            (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+
+        /// <summary>
+        /// 设置允许管理员执行时，按住 Ctrl 在“执行”按钮上显示盾牌图标并给出提示；
+        /// 关闭该设置时图标不出现，Ctrl+执行与普通执行一致。
+        /// </summary>
+        private void UpdateAdminHint()
+        {
+            var allow = _viewModel.AllowElevatedRun;
+            AdminIcon.Visibility = allow && IsCtrlDown ? Visibility.Visible : Visibility.Collapsed;
+            RunButton.ToolTip = allow ? LocalizationManager.Loc("Picker.AdminRunTip") : null;
+        }
+
+        private void OnRunClick(object sender, RoutedEventArgs e) =>
+            Complete(LaunchAction.Run, IsCtrlDown && _viewModel.AllowElevatedRun);
 
         private void OnEditClick(object sender, RoutedEventArgs e) => Complete(LaunchAction.Edit);
 
@@ -162,6 +209,8 @@ namespace Ps1Run.App.Views
                 window.ShowDialog();
 
                 _viewModel.ApplySettings(store.Load());
+                // 设置里可能刚改了“允许以管理员权限运行脚本”，立即刷新按钮提示
+                UpdateAdminHint();
             }
             catch (IOException ex)
             {
@@ -183,9 +232,9 @@ namespace Ps1Run.App.Views
                 MessageBoxImage.Warning);
         }
 
-        private void Complete(LaunchAction action)
+        private void Complete(LaunchAction action, bool elevated = false)
         {
-            Result = _viewModel.ToResult(action);
+            Result = _viewModel.ToResult(action, elevated);
             DialogResult = action != LaunchAction.Cancel;
         }
     }

@@ -149,7 +149,7 @@ namespace Ps1Run.App
                 }
 
                 return decision.Action == LaunchAction.Run
-                    ? RunScript(dispatcher, decision.ScriptPath!, decision.Upgrade)
+                    ? RunScript(dispatcher, decision.ScriptPath!, decision.Upgrade, decision.Elevated)
                     : OpenInEditor(dispatcher, decision.ScriptPath!);
             }
             catch (Exception ex)
@@ -163,7 +163,8 @@ namespace Ps1Run.App
         private static int RunScript(
             LaunchDispatcher dispatcher,
             string scriptPath,
-            ScriptUpgradeMode upgrade)
+            ScriptUpgradeMode upgrade,
+            bool elevated)
         {
             PowerShellResolution? resolution;
             if (upgrade != ScriptUpgradeMode.None)
@@ -201,11 +202,12 @@ namespace Ps1Run.App
                 "执行：edition=" + resolution.Edition
                 + " encoding=" + (resolution.Encoding?.ToString() ?? "<固定策略>")
                 + " upgrade=" + upgrade
+                + (elevated ? " elevated=true" : string.Empty)
                 + (upgradeResult.Converted ? " converted=true backup=" + upgradeResult.BackupPath : string.Empty)
                 + " exe=" + resolution.Target.ExecutablePath
                 + (string.IsNullOrEmpty(resolution.Note) ? string.Empty : " note=" + resolution.Note));
 
-            var result = new ProcessLauncher().StartPowerShell(resolution.Target, scriptPath);
+            var result = new ProcessLauncher().StartPowerShell(resolution.Target, scriptPath, elevated);
             if (result.Started)
             {
                 // 仅此次升级：等脚本结束后还原原始编码，避免永久改动用户文件。

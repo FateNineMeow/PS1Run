@@ -34,7 +34,11 @@ namespace Ps1Run.Core.Infrastructure
     /// </summary>
     public sealed class ProcessLauncher
     {
-        public ProcessLaunchResult StartPowerShell(PowerShellTarget target, string scriptPath)
+        /// <summary>
+        /// 启动 PowerShell 执行脚本。<paramref name="elevated"/> 为 true 时走 shell 的
+        /// "runas" 动词，由系统弹出 UAC 以管理员权限运行。
+        /// </summary>
+        public ProcessLaunchResult StartPowerShell(PowerShellTarget target, string scriptPath, bool elevated = false)
         {
             if (target is null)
             {
@@ -45,10 +49,15 @@ namespace Ps1Run.Core.Infrastructure
             {
                 FileName = target.ExecutablePath,
                 Arguments = "-NoProfile -File \"" + scriptPath + "\"",
-                UseShellExecute = false,
+                UseShellExecute = elevated,
                 CreateNoWindow = false,
                 WorkingDirectory = ResolveWorkingDirectory(scriptPath),
             };
+
+            if (elevated)
+            {
+                info.Verb = "runas";
+            }
 
             return Start(info);
         }

@@ -45,12 +45,14 @@ namespace Ps1Run.Core.Dispatch
             LaunchAction action,
             bool remember,
             bool rememberForScript = false,
-            ScriptUpgradeMode upgrade = ScriptUpgradeMode.None)
+            ScriptUpgradeMode upgrade = ScriptUpgradeMode.None,
+            bool elevated = false)
         {
             Action = action;
             Remember = remember;
             RememberForScript = rememberForScript;
             Upgrade = upgrade;
+            Elevated = elevated;
         }
 
         public LaunchAction Action { get; }
@@ -61,6 +63,9 @@ namespace Ps1Run.Core.Dispatch
 
         /// <summary>执行前的脚本升级方式；不升级为 None。</summary>
         public ScriptUpgradeMode Upgrade { get; }
+
+        /// <summary>是否以管理员权限执行（选择窗按住 Ctrl 执行时置为 true）。</summary>
+        public bool Elevated { get; }
 
         public static PickResult Cancel { get; } = new PickResult(LaunchAction.Cancel, false);
     }
@@ -147,13 +152,15 @@ namespace Ps1Run.Core.Dispatch
             string? scriptPath,
             int exitCode,
             string reason,
-            ScriptUpgradeMode upgrade = ScriptUpgradeMode.None)
+            ScriptUpgradeMode upgrade = ScriptUpgradeMode.None,
+            bool elevated = false)
         {
             Action = action;
             ScriptPath = scriptPath;
             ExitCode = exitCode;
             Reason = reason;
             Upgrade = upgrade;
+            Elevated = elevated;
         }
 
         public LaunchAction Action { get; }
@@ -166,6 +173,9 @@ namespace Ps1Run.Core.Dispatch
 
         /// <summary>执行前的脚本升级方式；不升级为 None。</summary>
         public ScriptUpgradeMode Upgrade { get; }
+
+        /// <summary>是否以管理员权限执行（仅在设置允许时可能为 true）。</summary>
+        public bool Elevated { get; }
     }
 
     /// <summary>执行程序解析结果（含自动模式的判型依据）。</summary>
@@ -358,12 +368,22 @@ namespace Ps1Run.Core.Dispatch
                 reason += "（记住此脚本）";
             }
 
+            // 管理员执行需要设置里显式允许，否则忽略选择窗的请求
+            var elevated = result.Elevated
+                && result.Action == LaunchAction.Run
+                && _settings.AllowElevatedRun;
+            if (elevated)
+            {
+                reason += "（管理员权限）";
+            }
+
             return new DispatchDecision(
                 result.Action,
                 scriptPath,
                 ExitCodes.Success,
                 reason,
-                result.Upgrade);
+                result.Upgrade,
+                elevated);
         }
 
         /// <summary>

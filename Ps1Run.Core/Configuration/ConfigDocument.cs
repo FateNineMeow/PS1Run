@@ -28,6 +28,7 @@ namespace Ps1Run.Core.Configuration
         public const string LanguageKey = "Language";
         public const string UpgradeAndRunKey = "UpgradeAndRun";
         public const string UpgradeInRunModeKey = "UpgradeInRunMode";
+        public const string AllowElevatedRunKey = "AllowElevatedRun";
         public const string RuleMatchSizeKey = "RuleMatchSize";
         public const string RuleMatchModifiedTimeKey = "RuleMatchModifiedTime";
         public const string RuleMatchHashKey = "RuleMatchHash";
@@ -46,6 +47,7 @@ namespace Ps1Run.Core.Configuration
             LanguageKey,
             UpgradeAndRunKey,
             UpgradeInRunModeKey,
+            AllowElevatedRunKey,
             RuleMatchSizeKey,
             RuleMatchModifiedTimeKey,
             RuleMatchHashKey,
@@ -92,6 +94,7 @@ namespace Ps1Run.Core.Configuration
                         CustomEditorPath = GetStringOrNull(values, CustomEditorPathKey),
                         UpgradeAndRunEnabled = GetBool(values, UpgradeAndRunKey, AppSettings.Default.UpgradeAndRunEnabled),
                         UpgradeInRunModeEnabled = GetBool(values, UpgradeInRunModeKey, AppSettings.Default.UpgradeInRunModeEnabled),
+                        AllowElevatedRun = GetBool(values, AllowElevatedRunKey, AppSettings.Default.AllowElevatedRun),
                         RuleMatchSize = GetBool(values, RuleMatchSizeKey, AppSettings.Default.RuleMatchSize),
                         RuleMatchModifiedTime = GetBool(values, RuleMatchModifiedTimeKey, AppSettings.Default.RuleMatchModifiedTime),
                         RuleMatchHash = GetBool(values, RuleMatchHashKey, AppSettings.Default.RuleMatchHash),
@@ -147,6 +150,7 @@ namespace Ps1Run.Core.Configuration
             values[LanguageKey] = config.Language;
             values[UpgradeAndRunKey] = Number(settings.UpgradeAndRunEnabled);
             values[UpgradeInRunModeKey] = Number(settings.UpgradeInRunModeEnabled);
+            values[AllowElevatedRunKey] = Number(settings.AllowElevatedRun);
             values[RuleMatchSizeKey] = Number(settings.RuleMatchSize);
             values[RuleMatchModifiedTimeKey] = Number(settings.RuleMatchModifiedTime);
             values[RuleMatchHashKey] = Number(settings.RuleMatchHash);
@@ -289,6 +293,7 @@ namespace Ps1Run.Core.Configuration
                 || string.Equals(key, LogDaysKey, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(key, UpgradeAndRunKey, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(key, UpgradeInRunModeKey, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, AllowElevatedRunKey, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(key, RuleMatchSizeKey, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(key, RuleMatchModifiedTimeKey, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(key, RuleMatchHashKey, StringComparison.OrdinalIgnoreCase))

@@ -44,6 +44,12 @@ namespace Ps1Run.Core.Settings
         /// </summary>
         public bool UpgradeInRunModeEnabled { get; init; }
 
+        /// <summary>
+        /// 允许以管理员权限运行脚本：开启后，选择窗中按住 Ctrl 执行会走 UAC 提升。
+        /// 默认关闭，避免无意中把脚本提升到管理员。
+        /// </summary>
+        public bool AllowElevatedRun { get; init; }
+
         /// <summary>脚本规则匹配标准：文件路径始终参与匹配，以下三项可配置。</summary>
         public bool RuleMatchSize { get; init; } = true;
 

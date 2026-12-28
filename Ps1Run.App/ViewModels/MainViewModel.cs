@@ -354,6 +354,23 @@ namespace Ps1Run.App.ViewModels
             }
         }
 
+        /// <summary>允许以管理员权限运行脚本：开启后，选择窗中按住 Ctrl 执行会走 UAC 提升。</summary>
+        public bool AllowElevatedRun
+        {
+            get => _settings.AllowElevatedRun;
+            set
+            {
+                if (_settings.AllowElevatedRun == value)
+                {
+                    return;
+                }
+
+                _settings = _settings with { AllowElevatedRun = value };
+                AutoSave();
+                OnPropertyChanged();
+            }
+        }
+
         public AppSettings CurrentSettings => _settings;
 
         /// <summary>按路径关键字过滤后的规则列表。</summary>

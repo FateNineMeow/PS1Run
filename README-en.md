@@ -87,6 +87,12 @@ The association badge in the title bar is visible on all three tabs. When the Ch
 
 The default is "Ask every time", because running an unknown script straight from a double-click is risky.
 
+### Administrator run
+
+- Enable "Allow running scripts as administrator" on the Double-click & upgrade tab, then hold Ctrl in the picker: a shield icon appears on the Run button.
+- Clicking Run (or pressing `Ctrl+Enter`) launches the script elevated through UAC. When the option is off, holding Ctrl behaves exactly like a normal run and no icon is shown.
+- The matching setting is `AllowElevatedRun` in `config.cfg` (default `0`, off).
+
 ### Interpreter selection (PS5 / PS7)
 
 - Three-state policy: `PowerShell 5` / `PowerShell 7` / `Auto` (default).
@@ -117,7 +123,7 @@ Five-level fallback: user-defined → common install paths (VS Code / Notepad++ 
 
 ### Script rules (this script only)
 
-The picker has a second checkbox, "Always do this for this script only". When checked, the script is saved to `rule.txt` using the current criteria; the next double-click in Ask mode dispatches directly without showing the picker. It is mutually exclusive with "Always do this (don't ask again)", and `--ask` always shows the picker regardless of rules.
+The picker has a second checkbox, "Always do this for this script only". When checked, the script is saved to `rule.txt` using the current criteria; the next double-click in Ask mode dispatches directly without showing the picker. The global "Always do this (don't ask again)" option only appears once this checkbox is ticked, and `--ask` always shows the picker regardless of rules.
 
 - The file path is **always matched** and cannot be disabled.
 - Optional criteria on the Script Rules tab: `File size` (on), `Modified time` (on), `File hash` (off by default; reads the whole script to compute SHA-256 and may slow startup).
@@ -246,6 +252,9 @@ CustomEditorPath: "",
 LogDays: 7,
 Theme: "Auto",
 Language: "zh-cn",
+UpgradeAndRun: 0,
+UpgradeInRunMode: 0,
+AllowElevatedRun: 0,
 RuleMatchSize: 1,
 RuleMatchModifiedTime: 1,
 RuleMatchHash: 0,
@@ -260,6 +269,8 @@ RuleMatchHash: 0,
 | `LogDays` | 1–365, default `7` | Log retention in days; out-of-range values are normalized back to 7 |
 | `Theme` | `Auto` / `Light` / `Dark` | `Auto` follows the system theme |
 | `Language` | Language code, e.g. `zh-cn`, `en-us` | Maps to `lang\<code>.lang` |
+| `UpgradeAndRun` / `UpgradeInRunMode` | `1` / `0`, default `0` | Low-version script upgrade; the latter applies only when upgrade-and-run is on |
+| `AllowElevatedRun` | `1` / `0`, default `0` | Whether Ctrl+Run in the picker may launch the script as administrator |
 | `RuleMatchSize` / `RuleMatchModifiedTime` / `RuleMatchHash` | `1` / `0` | Rule criteria; the file path is always matched, hash defaults to `0` |
 
 ### Custom language packs
@@ -267,12 +278,12 @@ RuleMatchHash: 0,
 Create a plain-text file such as `lang\ja-jp.lang` with key/value pairs, and the dropdown will pick it up automatically:
 
 ```text
-Version: 2,
+Version: 6,
 Button.Save: "Save settings",
 Button.Browse: "Browse…",
 ```
 
-- `Version` is the language-pack version (currently `2`) and is never treated as UI text. When it is missing or older than the expected version, the Logs & appearance tab shows a red “!” badge, a red notice appears inside the tab, and the picker window shows a red line explaining that some text may fall back to Chinese (the pack still loads, missing keys still fall back).
+- `Version` is the language-pack version (currently `6`) and is never treated as UI text. When it is missing or older than the expected version, the Logs & appearance tab shows a red “!” badge, a red notice appears inside the tab, and the picker window shows a red line explaining that some text may fall back to Chinese (the pack still loads, missing keys still fall back).
 - Fix it with “Regenerate zh-cn.lang”, which rebuilds the Chinese pack from built-in strings. Other language packs are never overwritten automatically — add `Version` or update the text yourself.
 - Missing keys fall back in order: current language → built-in Chinese → the key name itself, so nothing renders blank.
 - The complete key set is available in `lang\zh-cn.lang`. Translate only the keys you need; the rest fall back automatically.
