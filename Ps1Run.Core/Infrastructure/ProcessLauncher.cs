@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -37,8 +38,13 @@ namespace Ps1Run.Core.Infrastructure
         /// <summary>
         /// 启动 PowerShell 执行脚本。<paramref name="elevated"/> 为 true 时走 shell 的
         /// "runas" 动词，由系统弹出 UAC 以管理员权限运行。
+        /// <paramref name="arguments"/> 为追加给脚本的参数（选择窗拖入的文件/文件夹）。
         /// </summary>
-        public ProcessLaunchResult StartPowerShell(PowerShellTarget target, string scriptPath, bool elevated = false)
+        public ProcessLaunchResult StartPowerShell(
+            PowerShellTarget target,
+            string scriptPath,
+            bool elevated = false,
+            IReadOnlyList<string>? arguments = null)
         {
             if (target is null)
             {
@@ -48,7 +54,7 @@ namespace Ps1Run.Core.Infrastructure
             var info = new ProcessStartInfo
             {
                 FileName = target.ExecutablePath,
-                Arguments = "-NoProfile -File \"" + scriptPath + "\"",
+                Arguments = BuildPowerShellArguments(scriptPath, arguments),
                 UseShellExecute = elevated,
                 CreateNoWindow = false,
                 WorkingDirectory = ResolveWorkingDirectory(scriptPath),
@@ -60,6 +66,41 @@ namespace Ps1Run.Core.Infrastructure
             }
 
             return Start(info);
+        }
+
+        /// <summary>拼装 "-NoProfile -File "脚本" "参数1" "参数2""，路径逐个加引号。</summary>
+        private static string BuildPowerShellArguments(string scriptPath, IReadOnlyList<string>? arguments)
+        {
+            var text = "-NoProfile -File " + Quote(scriptPath);
+            if (arguments is null)
+            {
+                return text;
+            }
+
+            foreach (var argument in arguments)
+            {
+                if (!string.IsNullOrEmpty(argument))
+                {
+                    text += " " + Quote(argument);
+                }
+            }
+
+            return text;
+        }
+
+        /// <summary>
+        /// 按 Windows 命令行规则加引号：内部引号转义，结尾反斜杠双写，
+        /// 避免 "D:\" 这类路径把收尾引号转义掉。
+        /// </summary>
+        private static string Quote(string value)
+        {
+            var trailing = 0;
+            for (var i = value.Length - 1; i >= 0 && value[i] == '\\'; i--)
+            {
+                trailing++;
+            }
+
+            return "\"" + value.Replace("\"", "\\\"") + new string('\\', trailing) + "\"";
         }
 
         public ProcessLaunchResult StartEditor(EditorDefinition editor, string scriptPath)

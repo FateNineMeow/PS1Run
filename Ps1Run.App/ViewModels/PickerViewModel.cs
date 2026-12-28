@@ -27,6 +27,7 @@ namespace Ps1Run.App.ViewModels
         private bool _rememberForScript;
         private bool _upgradeEnabled;
         private bool _permanentUpgrade;
+        private readonly List<string> _droppedArguments = new List<string>();
 
         public PickerViewModel(PickRequest request)
         {
@@ -286,6 +287,64 @@ namespace Ps1Run.App.ViewModels
             }
         }
 
+        /// <summary>是否已拖入要传给脚本的参数。</summary>
+        public bool HasDroppedArguments => _droppedArguments.Count > 0;
+
+        /// <summary>拖入参数的标题：已拖入参数（N 项）。</summary>
+        public string DroppedArgumentsTitle => string.Format(
+            CultureInfo.CurrentCulture,
+            L("Picker.DroppedArgsTitle"),
+            _droppedArguments.Count);
+
+        /// <summary>拖入的完整路径，逐行展示。</summary>
+        public string DroppedArgumentsText => string.Join(Environment.NewLine, _droppedArguments);
+
+        /// <summary>追加拖入的文件/文件夹，重复路径只保留一份。</summary>
+        public void AddDroppedArguments(IEnumerable<string> paths)
+        {
+            var changed = false;
+            foreach (var path in paths)
+            {
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    continue;
+                }
+
+                var normalized = path.Trim();
+                if (_droppedArguments.Exists(
+                    existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                _droppedArguments.Add(normalized);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                NotifyDroppedArguments();
+            }
+        }
+
+        public void ClearDroppedArguments()
+        {
+            if (_droppedArguments.Count == 0)
+            {
+                return;
+            }
+
+            _droppedArguments.Clear();
+            NotifyDroppedArguments();
+        }
+
+        private void NotifyDroppedArguments()
+        {
+            OnPropertyChanged(nameof(HasDroppedArguments));
+            OnPropertyChanged(nameof(DroppedArgumentsTitle));
+            OnPropertyChanged(nameof(DroppedArgumentsText));
+        }
+
         public PickResult ToResult(LaunchAction action, bool elevated = false)
         {
             // 取消不记住任何偏好（wiki 05 §6）
@@ -304,7 +363,8 @@ namespace Ps1Run.App.ViewModels
                 confirmed && RememberChoice,
                 confirmed && RememberForScript,
                 upgrade,
-                confirmed && elevated && AllowElevatedRun);
+                confirmed && elevated && AllowElevatedRun,
+                action == LaunchAction.Run ? _droppedArguments.ToArray() : Array.Empty<string>());
         }
 
         /// <summary>

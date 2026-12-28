@@ -93,6 +93,12 @@ The default is "Ask every time", because running an unknown script straight from
 - Clicking Run (or pressing `Ctrl+Enter`) launches the script elevated through UAC. When the option is off, holding Ctrl behaves exactly like a normal run and no icon is shown.
 - The matching setting is `AllowElevatedRun` in `config.cfg` (default `0`, off).
 
+### Dropped arguments
+
+- Drop files or folders straight onto the picker: a "Dropped arguments (N)" card lists their full paths, and Clear empties the list.
+- They are appended in drop order when you click Run (readable as `$args` inside the script) and combine with the administrator run.
+- Edit and Cancel pass nothing; paths with spaces and paths such as `D:\` are quoted correctly.
+
 ### Interpreter selection (PS5 / PS7)
 
 - Three-state policy: `PowerShell 5` / `PowerShell 7` / `Auto` (default).
@@ -278,12 +284,12 @@ RuleMatchHash: 0,
 Create a plain-text file such as `lang\ja-jp.lang` with key/value pairs, and the dropdown will pick it up automatically:
 
 ```text
-Version: 6,
+Version: 7,
 Button.Save: "Save settings",
 Button.Browse: "Browse…",
 ```
 
-- `Version` is the language-pack version (currently `6`) and is never treated as UI text. When it is missing or older than the expected version, the Logs & appearance tab shows a red “!” badge, a red notice appears inside the tab, and the picker window shows a red line explaining that some text may fall back to Chinese (the pack still loads, missing keys still fall back).
+- `Version` is the language-pack version (currently `7`) and is never treated as UI text. When it is missing or older than the expected version, the Logs & appearance tab shows a red “!” badge, a red notice appears inside the tab, and the picker window shows a red line explaining that some text may fall back to Chinese (the pack still loads, missing keys still fall back).
 - Fix it with “Regenerate zh-cn.lang”, which rebuilds the Chinese pack from built-in strings. Other language packs are never overwritten automatically — add `Version` or update the text yourself.
 - Missing keys fall back in order: current language → built-in Chinese → the key name itself, so nothing renders blank.
 - The complete key set is available in `lang\zh-cn.lang`. Translate only the keys you need; the rest fall back automatically.

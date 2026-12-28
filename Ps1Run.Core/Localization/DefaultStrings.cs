@@ -19,7 +19,7 @@ namespace Ps1Run.Core.Localization
         /// 语言包版本号。语言包结构或键集合有较大变化时递增；
         /// 语言文件缺少该版本号（或低于当前值）说明是旧语言包，界面会提示更新。
         /// </summary>
-        public const int PackVersion = 6;
+        public const int PackVersion = 7;
 
         /// <summary>语言包中记录版本号的保留键（不是界面文案，加载时会被剔除）。</summary>
         public const string PackVersionKey = "Version";
@@ -266,6 +266,9 @@ namespace Ps1Run.Core.Localization
                 ["Picker.RememberScript"] = "以后都这样处理（仅此脚本）",
                 ["Picker.RememberScriptTip"] = "按当前判断标准记录到 rule.txt；文件变化后可能不再命中。",
                 ["Picker.AdminRunTip"] = "按住 Ctrl：以管理员权限运行",
+                ["Picker.DropHint"] = "提示：把文件或文件夹拖到本窗口，会作为参数传给脚本。",
+                ["Picker.DroppedArgsTitle"] = "已拖入参数（{0} 项）",
+                ["Picker.ClearArguments"] = "清空",
                 ["Picker.Cancel"] = "取消 (Esc)",
                 ["Picker.Edit"] = "编辑 (E)",
                 ["Picker.Run"] = "执行 (Enter)",

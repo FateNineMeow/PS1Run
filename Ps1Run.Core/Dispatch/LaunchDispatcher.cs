@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Ps1Run.Core.Editors;
 using Ps1Run.Core.Infrastructure;
@@ -46,13 +47,15 @@ namespace Ps1Run.Core.Dispatch
             bool remember,
             bool rememberForScript = false,
             ScriptUpgradeMode upgrade = ScriptUpgradeMode.None,
-            bool elevated = false)
+            bool elevated = false,
+            IReadOnlyList<string>? arguments = null)
         {
             Action = action;
             Remember = remember;
             RememberForScript = rememberForScript;
             Upgrade = upgrade;
             Elevated = elevated;
+            Arguments = arguments ?? Array.Empty<string>();
         }
 
         public LaunchAction Action { get; }
@@ -66,6 +69,9 @@ namespace Ps1Run.Core.Dispatch
 
         /// <summary>是否以管理员权限执行（选择窗按住 Ctrl 执行时置为 true）。</summary>
         public bool Elevated { get; }
+
+        /// <summary>执行时追加给脚本的参数（选择窗拖入的文件/文件夹）；无参数时为空。</summary>
+        public IReadOnlyList<string> Arguments { get; }
 
         public static PickResult Cancel { get; } = new PickResult(LaunchAction.Cancel, false);
     }
@@ -153,7 +159,8 @@ namespace Ps1Run.Core.Dispatch
             int exitCode,
             string reason,
             ScriptUpgradeMode upgrade = ScriptUpgradeMode.None,
-            bool elevated = false)
+            bool elevated = false,
+            IReadOnlyList<string>? arguments = null)
         {
             Action = action;
             ScriptPath = scriptPath;
@@ -161,6 +168,7 @@ namespace Ps1Run.Core.Dispatch
             Reason = reason;
             Upgrade = upgrade;
             Elevated = elevated;
+            Arguments = arguments ?? Array.Empty<string>();
         }
 
         public LaunchAction Action { get; }
@@ -176,6 +184,9 @@ namespace Ps1Run.Core.Dispatch
 
         /// <summary>是否以管理员权限执行（仅在设置允许时可能为 true）。</summary>
         public bool Elevated { get; }
+
+        /// <summary>执行时追加给脚本的参数（选择窗拖入的文件/文件夹）；无参数时为空。</summary>
+        public IReadOnlyList<string> Arguments { get; }
     }
 
     /// <summary>执行程序解析结果（含自动模式的判型依据）。</summary>
@@ -377,13 +388,23 @@ namespace Ps1Run.Core.Dispatch
                 reason += "（管理员权限）";
             }
 
+            // 拖入的参数只随“执行”传入；编辑动作忽略
+            var arguments = result.Action == LaunchAction.Run
+                ? result.Arguments
+                : Array.Empty<string>();
+            if (arguments.Count > 0)
+            {
+                reason += "（参数 " + arguments.Count + " 项）";
+            }
+
             return new DispatchDecision(
                 result.Action,
                 scriptPath,
                 ExitCodes.Success,
                 reason,
                 result.Upgrade,
-                elevated);
+                elevated,
+                arguments);
         }
 
         /// <summary>

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Ps1Run.App.Localization;
 using Ps1Run.App.Services;
@@ -25,6 +26,11 @@ namespace Ps1Run.App.Views
         private const byte ScanCodeCapital = 0x45;
         private const uint KeyeventfKeyup = 0x0002;
 
+        /// <summary>系统图标编号：UAC 盾牌（SHSTOCKICONID.SIID_SHIELD）。</summary>
+        private const int SiidShield = 77;
+        private const uint ShgsiIcon = 0x00000100;
+        private const uint ShgsiSmallIcon = 0x00000001;
+
         private readonly PickerViewModel _viewModel;
         private bool _capsLockBeforeOpen;
 
@@ -41,6 +47,7 @@ namespace Ps1Run.App.Views
         public PickerWindow(PickRequest request)
         {
             InitializeComponent();
+            LoadAdminShieldIcon();
 
             // 先按主显示器居中，保证 ShowDialog 时窗口已经位于屏幕中央，
             // 不会先闪现在左上角再被 Loaded 事件挪走。
@@ -122,6 +129,65 @@ namespace Ps1Run.App.Views
         [DllImport("user32.dll", SetLastError = false)]
         private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
+        /// <summary>SHGetStockIconInfo 的返回结构。</summary>
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct StockIconInfo
+        {
+            public uint Size;
+            public IntPtr IconHandle;
+            public uint SystemImageIndex;
+            public uint IconIndex;
+
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string Path;
+        }
+
+        /// <summary>
+        /// 用系统自带的 UAC 盾牌作为“管理员执行”图标：与 Windows 的提权提示一致，
+        /// 在强调色按钮上对比明显；取不到系统图标时保留 XAML 里的矢量盾牌。
+        /// </summary>
+        private void LoadAdminShieldIcon()
+        {
+            var info = new StockIconInfo
+            {
+                Size = (uint)Marshal.SizeOf(typeof(StockIconInfo)),
+            };
+
+            try
+            {
+                if (SHGetStockIconInfo(SiidShield, ShgsiIcon | ShgsiSmallIcon, ref info) != 0
+                    || info.IconHandle == IntPtr.Zero)
+                {
+                    return;
+                }
+
+                try
+                {
+                    AdminShieldImage.Source = Imaging.CreateBitmapSourceFromHIcon(
+                        info.IconHandle,
+                        Int32Rect.Empty,
+                        BitmapSizeOptions.FromEmptyOptions());
+                    AdminShieldImage.Visibility = Visibility.Visible;
+                    AdminShield.Visibility = Visibility.Collapsed;
+                }
+                finally
+                {
+                    DestroyIcon(info.IconHandle);
+                }
+            }
+            catch (Exception)
+            {
+                // 老系统或受限环境取不到系统图标：保持矢量盾牌
+            }
+        }
+
+        [DllImport("shell32.dll", SetLastError = false)]
+        private static extern int SHGetStockIconInfo(int systemIconId, uint flags, ref StockIconInfo info);
+
+        [DllImport("user32.dll", SetLastError = false)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DestroyIcon(IntPtr icon);
+
         protected override void OnPreviewKeyDown(KeyEventArgs e)
         {
             base.OnPreviewKeyDown(e);
@@ -171,13 +237,13 @@ namespace Ps1Run.App.Views
             (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
 
         /// <summary>
-        /// 设置允许管理员执行时，按住 Ctrl 在“执行”按钮上显示盾牌图标并给出提示；
-        /// 关闭该设置时图标不出现，Ctrl+执行与普通执行一致。
+        /// 设置允许管理员执行时，按住 Ctrl 在“执行”按钮上显示盾牌与「管理员」字样；
+        /// 关闭该设置时提示不出现，Ctrl+执行与普通执行一致。
         /// </summary>
         private void UpdateAdminHint()
         {
             var allow = _viewModel.AllowElevatedRun;
-            AdminIcon.Visibility = allow && IsCtrlDown ? Visibility.Visible : Visibility.Collapsed;
+            AdminHint.Visibility = allow && IsCtrlDown ? Visibility.Visible : Visibility.Collapsed;
             RunButton.ToolTip = allow ? LocalizationManager.Loc("Picker.AdminRunTip") : null;
         }
 
@@ -187,6 +253,29 @@ namespace Ps1Run.App.Views
         private void OnEditClick(object sender, RoutedEventArgs e) => Complete(LaunchAction.Edit);
 
         private void OnCancelClick(object sender, RoutedEventArgs e) => Complete(LaunchAction.Cancel);
+
+        /// <summary>只有资源管理器拖来的文件/文件夹可接受；其他拖放显示禁止光标。</summary>
+        private void OnDragOver(object sender, DragEventArgs e)
+        {
+            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop)
+                ? DragDropEffects.Copy
+                : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        /// <summary>拖入的文件/文件夹记入参数列表，执行脚本时一并传入。</summary>
+        private void OnDrop(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
+            {
+                _viewModel.AddDroppedArguments(paths);
+            }
+
+            e.Handled = true;
+        }
+
+        private void OnClearArgumentsClick(object sender, RoutedEventArgs e) =>
+            _viewModel.ClearDroppedArguments();
 
         /// <summary>
         /// 打开设置窗口；关闭后重新读取配置并应用到当前选择窗，
