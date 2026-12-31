@@ -156,7 +156,8 @@ namespace Ps1Run.App.ViewModels
                 rule = ScriptRuleFingerprint.Create(
                     _path,
                     _actionIndex == 1 ? LaunchAction.Edit : LaunchAction.Run,
-                    _settings);
+                    _settings,
+                    elevated: _editing?.Elevated ?? false);
                 SetError(string.Empty);
                 return true;
             }

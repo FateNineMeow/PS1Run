@@ -4,6 +4,7 @@ using System.Text;
 using Ps1Run.Core.Dispatch;
 using Ps1Run.Core.Rules;
 using Ps1Run.Core.Settings;
+using Ps1Run.Core.Infrastructure;
 
 namespace Ps1Run.Core.Tests
 {
@@ -11,7 +12,10 @@ namespace Ps1Run.Core.Tests
     {
         public static void RunAll()
         {
-            StoresFiveColumns();
+            StoresSixColumns();
+            LoadsLegacyFiveColumns();
+            ElevatedRuleRoundTrip();
+            DispatcherPersistsElevationPreference();
             UpsertAndRemove();
             SkipsBrokenLines();
             MatchesByPathCaseInsensitive();
@@ -28,7 +32,7 @@ namespace Ps1Run.Core.Tests
             return dir;
         }
 
-        private static void StoresFiveColumns()
+        private static void StoresSixColumns()
         {
             var ruleFile = Path.Combine(NewTempDirectory(), "rule.txt");
             var fs = new FakeFileSystem();
@@ -41,14 +45,146 @@ namespace Ps1Run.Core.Tests
 
             var lines = File.ReadAllLines(ruleFile);
             Assert.Equal(2, lines.Length, "表头 + 一条规则");
-            Assert.Equal(ScriptRuleStore.Header, lines[0], "表头应为 5 列");
-            Assert.True(lines[1].EndsWith("|0", StringComparison.Ordinal), "HASH 默认关闭应写 0");
+            Assert.Equal(ScriptRuleStore.Header, lines[0], "表头应为 6 列");
+            Assert.True(lines[1].EndsWith("|0|0", StringComparison.Ordinal), "HASH 与管理员默认写 0");
 
             var loaded = ScriptRuleStore.Load(ruleFile);
             Assert.Equal(1, loaded.Count, "应读回一条规则");
             Assert.Equal(path, loaded[0].Path, "路径应往返一致");
             Assert.Equal(LaunchAction.Run, loaded[0].Action, "动作应往返一致");
             Assert.Equal(rule.Size, loaded[0].Size, "大小应往返一致");
+            Assert.True(!loaded[0].Elevated, "默认不应标记管理员运行");
+        }
+
+        private static void LoadsLegacyFiveColumns()
+        {
+            var ruleFile = Path.Combine(NewTempDirectory(), "rule.txt");
+            var path = @"C:\scripts\legacy.ps1";
+            File.WriteAllText(ruleFile,
+                "文件路径|动作|文件大小|修改时间|文件HASH\r\n"
+                + path + "|Run|12|0|0\r\n",
+                new UTF8Encoding(false));
+
+            var rules = ScriptRuleStore.Load(ruleFile);
+            Assert.Equal(1, rules.Count, "旧 5 列规则应能正常读取");
+            Assert.Equal(path, rules[0].Path, "旧规则路径应正确");
+            Assert.True(!rules[0].Elevated, "旧规则管理员偏好应为 false");
+
+            ScriptRuleStore.Save(ruleFile, rules);
+            var lines = File.ReadAllLines(ruleFile);
+            Assert.Equal(ScriptRuleStore.Header, lines[0], "保存后表头升级为 6 列");
+            Assert.True(lines[1].EndsWith("|0|0", StringComparison.Ordinal), "保存后补上管理员列");
+        }
+
+        private static void ElevatedRuleRoundTrip()
+        {
+            var ruleFile = Path.Combine(NewTempDirectory(), "rule.txt");
+            var fs = new FakeFileSystem();
+            var path = @"C:\scripts\admin.ps1";
+            fs.Add(path, Encoding.UTF8.GetBytes("Write-Host admin"));
+
+            var rule = ScriptRuleFingerprint.Create(
+                path, LaunchAction.Run, AppSettings.Default, fs, elevated: true);
+            ScriptRuleStore.Upsert(rule, ruleFile);
+
+            var lines = File.ReadAllLines(ruleFile);
+            Assert.True(lines[1].EndsWith("|1", StringComparison.Ordinal), "管理员规则末列应写 1");
+
+            var loaded = ScriptRuleStore.Load(ruleFile);
+            Assert.Equal(1, loaded.Count, "应读回一条规则");
+            Assert.True(loaded[0].Elevated, "管理员偏好应往返一致");
+
+            var matcher = new ScriptRuleMatcher(fs, ruleFile);
+            Assert.True(matcher.TryMatch(path, AppSettings.Default, out var matched, out _),
+                "管理员规则仍应能命中指纹");
+            Assert.True(matched!.Elevated, "命中结果应保留管理员偏好");
+
+            var refreshed = ScriptRuleFingerprint.Refresh(matched, AppSettings.Default with { RuleMatchSize = false }, fs);
+            Assert.True(refreshed.Elevated, "刷新指纹时不应丢失管理员偏好");
+        }
+
+        private static void DispatcherPersistsElevationPreference()
+        {
+            var ruleFile = Path.Combine(NewTempDirectory(), "rule.txt");
+            var fs = new FakeFileSystem();
+            var path = @"C:\scripts\always-admin.ps1";
+            fs.Add(path, Encoding.UTF8.GetBytes("Write-Host admin"));
+
+            var settings = AppSettings.Default with { AllowElevatedRun = true };
+            var picker = new DelegatePicker();
+            string? rememberedPath = null;
+            LaunchAction rememberedAction = LaunchAction.Cancel;
+            var rememberedElevated = false;
+            var clearedPath = string.Empty;
+
+            LaunchDispatcher NewDispatcher() => new LaunchDispatcher(
+                settings,
+                picker,
+                fs,
+                ruleMatcher: new ScriptRuleMatcher(fs, ruleFile),
+                onRememberScript: (p, a, e) =>
+                {
+                    rememberedPath = p;
+                    rememberedAction = a;
+                    rememberedElevated = e;
+                    ScriptRuleStore.Upsert(
+                        ScriptRuleFingerprint.Create(p, a, settings, fs, elevated: e), ruleFile);
+                },
+                onClearElevatedRule: p =>
+                {
+                    clearedPath = p;
+                    var normalized = ScriptRuleFingerprint.Normalize(p);
+                    foreach (var rule in ScriptRuleStore.Load(ruleFile))
+                    {
+                        if (string.Equals(rule.Path, normalized, StringComparison.OrdinalIgnoreCase) && rule.Elevated)
+                        {
+                            ScriptRuleStore.Remove(rule.Path, ruleFile);
+                        }
+                    }
+                });
+
+            // 第一次：勾选「以后都以管理员运行」并点击执行 → 写入 rule.txt 且本次提权
+            picker.NextResult = rules => new PickResult(
+                LaunchAction.Run, false, false, elevated: false, alwaysElevate: true);
+            var decision = NewDispatcher().Decide(CommandLineOptions.Parse(new[] { path }));
+            Assert.Equal(LaunchAction.Run, decision.Action, "第一次应选择执行");
+            Assert.True(decision.Elevated, "勾选管理员选项后应提权执行");
+            Assert.Equal(path, rememberedPath, "应回调写入 rule.txt");
+            Assert.Equal(LaunchAction.Run, rememberedAction, "写入的动作应为执行");
+            Assert.True(rememberedElevated, "写入的管理员列应为 true");
+
+            // 第二次：命中管理员规则 → 不跳过弹窗，选择窗带出默认勾选状态
+            picker.NextResult = rules => new PickResult(
+                LaunchAction.Run, false, false, elevated: false, alwaysElevate: rules.ElevatedByRule);
+            decision = NewDispatcher().Decide(CommandLineOptions.Parse(new[] { path }));
+            Assert.Equal(LaunchAction.Run, decision.Action, "第二次仍由选择窗决定动作");
+            Assert.True(picker.LastRequest!.ElevatedByRule, "选择窗应收到默认勾选管理员选项的标记");
+            Assert.True(decision.Elevated, "默认勾选状态下直接执行也应提权");
+
+            // 第三次：取消勾选管理员选项 → 清除规则，下次不再默认显示
+            picker.NextResult = rules => new PickResult(LaunchAction.Run, false, false, alwaysElevate: false);
+            decision = NewDispatcher().Decide(CommandLineOptions.Parse(new[] { path }));
+            Assert.True(!decision.Elevated, "取消勾选后应普通执行");
+            Assert.Equal(path, clearedPath, "应清除管理员规则");
+            Assert.Equal(0, ScriptRuleStore.Load(ruleFile).Count, "清除后 rule.txt 应无规则");
+
+            // 第四次：选择窗不再收到默认勾选标记
+            picker.NextResult = rules => new PickResult(LaunchAction.Run, false, false);
+            NewDispatcher().Decide(CommandLineOptions.Parse(new[] { path }));
+            Assert.True(!picker.LastRequest!.ElevatedByRule, "清除后不再默认勾选管理员选项");
+        }
+
+        private sealed class DelegatePicker : IActionPicker
+        {
+            public Func<PickRequest, PickResult>? NextResult { get; set; }
+
+            public PickRequest? LastRequest { get; private set; }
+
+            public PickResult? Pick(PickRequest request)
+            {
+                LastRequest = request;
+                return NextResult?.Invoke(request) ?? PickResult.Cancel;
+            }
         }
 
         private static void UpsertAndRemove()

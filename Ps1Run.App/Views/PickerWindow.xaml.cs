@@ -163,12 +163,17 @@ namespace Ps1Run.App.Views
 
                 try
                 {
-                    AdminShieldImage.Source = Imaging.CreateBitmapSourceFromHIcon(
+                    // 同一个系统盾牌图标供「执行」按钮与「以后都以管理员运行」复选框共用
+                    var shield = Imaging.CreateBitmapSourceFromHIcon(
                         info.IconHandle,
                         Int32Rect.Empty,
                         BitmapSizeOptions.FromEmptyOptions());
+                    AdminShieldImage.Source = shield;
                     AdminShieldImage.Visibility = Visibility.Visible;
                     AdminShield.Visibility = Visibility.Collapsed;
+                    AlwaysElevateShieldImage.Source = shield;
+                    AlwaysElevateShieldImage.Visibility = Visibility.Visible;
+                    AlwaysElevateShield.Visibility = Visibility.Collapsed;
                 }
                 finally
                 {
@@ -237,13 +242,16 @@ namespace Ps1Run.App.Views
             (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
 
         /// <summary>
-        /// 设置允许管理员执行时，按住 Ctrl 在“执行”按钮上显示盾牌与「管理员」字样；
+        /// 设置允许管理员执行时，按住 Ctrl 在“执行”按钮上显示盾牌，并显示「以后都以管理员运行」复选框；
+        /// 该复选框勾选后即使松开 Ctrl 也不隐藏，下次打开同一脚本时默认选中并显示。
         /// 关闭该设置时提示不出现，Ctrl+执行与普通执行一致。
         /// </summary>
         private void UpdateAdminHint()
         {
             var allow = _viewModel.AllowElevatedRun;
             AdminHint.Visibility = allow && IsCtrlDown ? Visibility.Visible : Visibility.Collapsed;
+            AlwaysElevateCheckBox.Visibility =
+                allow && (IsCtrlDown || _viewModel.AlwaysElevate) ? Visibility.Visible : Visibility.Collapsed;
             RunButton.ToolTip = allow ? LocalizationManager.Loc("Picker.AdminRunTip") : null;
         }
 

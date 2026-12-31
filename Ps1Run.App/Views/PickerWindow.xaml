@@ -120,13 +120,31 @@
             <TextBlock Text="{Binding PackWarningText}" Margin="0,0,0,10"
                        FontSize="11" Foreground="{DynamicResource App.WarningForeground}" TextWrapping="Wrap"
                        Visibility="{Binding HasPackWarning, Converter={StaticResource BoolToVisibility}}" />
-            <CheckBox Content="{loc:T Picker.RememberScript}" d:DesignText.Text="以后都这样处理（仅此脚本）"
+            <CheckBox Content="{Binding RememberScriptText}" d:DesignText.Text="以后都这样处理（仅此脚本）"
                       IsChecked="{Binding RememberForScript, Mode=TwoWay}"
                       ToolTip="{loc:T Picker.RememberScriptTip}" />
-            <!-- 全局“不再询问”：勾选“仅此脚本”后才出现（设置项见 PickerViewModel.RememberChoice） -->
-            <CheckBox Content="{loc:T Picker.Remember}" d:DesignText.Text="以后都这样处理（不再询问）"
+            <!-- 全局“所有脚本”：勾选“仅此脚本”后才出现，勾选后上方文字简化为「以后都这样处理」 -->
+            <CheckBox Content="{loc:T Picker.Remember}" d:DesignText.Text="所有脚本"
                       Margin="24,6,0,0" IsChecked="{Binding RememberChoice, Mode=TwoWay}"
                       Visibility="{Binding RememberForScript, Converter={StaticResource BoolToVisibility}}" />
+            <!-- 按住 Ctrl 时显示；勾选「以后都以管理员运行」后常驻，并写入 rule.txt -->
+            <CheckBox x:Name="AlwaysElevateCheckBox" Margin="0,6,0,0"
+                      IsChecked="{Binding AlwaysElevate, Mode=TwoWay}"
+                      Visibility="Collapsed"
+                      ToolTip="{loc:T Picker.AlwaysElevateTip}">
+                <StackPanel Orientation="Horizontal">
+                    <Grid Width="14" Height="15" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <Path x:Name="AlwaysElevateShield" Width="11" Height="13" Stretch="Uniform"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Fill="{DynamicResource App.AccentForeground}"
+                              Data="M8,0 L16,3.4 L16,9.4 C16,13.8 12.6,16 8,17 C3.4,16 0,13.8 0,9.4 L0,3.4 Z" />
+                        <Image x:Name="AlwaysElevateShieldImage" Width="14" Height="14" Visibility="Collapsed"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
+                    <TextBlock Text="{loc:T Picker.AlwaysElevate}" d:DesignText.Text="以后都以管理员运行"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </CheckBox>
             <!-- 拖放说明：窗口本身就是拖放目标 -->
             <TextBlock Text="{loc:T Picker.DropHint}" d:DesignText.Text="提示：把文件或文件夹拖到本窗口，会作为参数传给脚本。"
                        Margin="0,10,0,0" FontSize="11" TextWrapping="Wrap"

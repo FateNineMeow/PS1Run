@@ -12,12 +12,12 @@ using Ps1Run.Core.Infrastructure;
 namespace Ps1Run.Core.Rules
 {
     /// <summary>
-    /// rule.txt 读写：5 列文本、UTF-8 无 BOM、临时文件 + 原子替换、命名互斥体防并发写坏。
+    /// rule.txt 读写：6 列文本（兼容旧 5 列）、UTF-8 无 BOM、临时文件 + 原子替换、命名互斥体防并发写坏。
     /// 坏行跳过并写 WARN；文件损坏时按空规则处理（失败开放，正常弹窗）。
     /// </summary>
     public static class ScriptRuleStore
     {
-        public const string Header = "文件路径|动作|文件大小|修改时间|文件HASH";
+        public const string Header = "文件路径|动作|文件大小|修改时间|文件HASH|管理员";
 
         private const string MutexName = "Ps1Run.RuleFile.Write";
 
@@ -49,10 +49,11 @@ namespace Ps1Run.Core.Rules
                     }
 
                     var columns = line.Split('|');
-                    if (columns.Length != 5
+                    if ((columns.Length != 5 && columns.Length != 6)
                         || string.IsNullOrWhiteSpace(columns[0])
                         || !TryParseAction(columns[1], out var action)
-                        || !long.TryParse(columns[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var size))
+                        || !long.TryParse(columns[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var size)
+                        || !TryParseElevated(columns.Length == 6 ? columns[5] : "0", out var elevated))
                     {
                         DiagnosticsLog.Warn(
                             "脚本规则第 " + (i + 1).ToString(CultureInfo.InvariantCulture) + " 行格式非法，已跳过：" + line);
@@ -67,6 +68,7 @@ namespace Ps1Run.Core.Rules
                         Size = size,
                         ModifiedTimeUtc = string.IsNullOrWhiteSpace(columns[3]) ? "0" : columns[3].Trim(),
                         Hash = string.IsNullOrWhiteSpace(columns[4]) ? "0" : columns[4].Trim().ToLowerInvariant(),
+                        Elevated = elevated,
                     };
                 }
             }
@@ -112,7 +114,8 @@ namespace Ps1Run.Core.Rules
                     .Append(rule.ActionToken).Append('|')
                     .Append(rule.Size.ToString(CultureInfo.InvariantCulture)).Append('|')
                     .Append(string.IsNullOrEmpty(rule.ModifiedTimeUtc) ? "0" : rule.ModifiedTimeUtc).Append('|')
-                    .Append(string.IsNullOrEmpty(rule.Hash) ? "0" : rule.Hash.ToLowerInvariant())
+                    .Append(string.IsNullOrEmpty(rule.Hash) ? "0" : rule.Hash.ToLowerInvariant()).Append('|')
+                    .Append(rule.ElevatedToken)
                     .Append("\r\n");
             }
 
@@ -171,6 +174,28 @@ namespace Ps1Run.Core.Rules
 
             action = LaunchAction.Cancel;
             return false;
+        }
+
+        /// <summary>管理员列：1 / true / yes 表示启用；0 / false / no / 空表示不启用。</summary>
+        private static bool TryParseElevated(string token, out bool elevated)
+        {
+            switch (token.Trim().ToLowerInvariant())
+            {
+                case "":
+                case "0":
+                case "false":
+                case "no":
+                    elevated = false;
+                    return true;
+                case "1":
+                case "true":
+                case "yes":
+                    elevated = true;
+                    return true;
+                default:
+                    elevated = false;
+                    return false;
+            }
         }
 
         private static void WithMutex(Action action)

@@ -19,7 +19,7 @@ namespace Ps1Run.Core.Localization
         /// 语言包版本号。语言包结构或键集合有较大变化时递增；
         /// 语言文件缺少该版本号（或低于当前值）说明是旧语言包，界面会提示更新。
         /// </summary>
-        public const int PackVersion = 7;
+        public const int PackVersion = 8;
 
         /// <summary>语言包中记录版本号的保留键（不是界面文案，加载时会被剔除）。</summary>
         public const string PackVersionKey = "Version";
@@ -262,10 +262,13 @@ namespace Ps1Run.Core.Localization
                 ["Picker.UpgradeState.Temporary"] = "仅此次升级：临时改用 PS7 运行，脚本结束后自动还原原始文件。",
                 ["Picker.UpgradeState.Permanent"] = "彻底升级：备份原文件后转为 UTF-8（带 BOM）保存，再用 PS7 运行。",
                 ["Picker.UpgradeUnavailable"] = "未找到 PowerShell 7，暂时无法升级；可继续使用 PS5 运行。",
-                ["Picker.Remember"] = "以后都这样处理（不再询问）",
+                ["Picker.Remember"] = "所有脚本",
                 ["Picker.RememberScript"] = "以后都这样处理（仅此脚本）",
+                ["Picker.RememberScriptAll"] = "以后都这样处理",
                 ["Picker.RememberScriptTip"] = "按当前判断标准记录到 rule.txt；文件变化后可能不再命中。",
                 ["Picker.AdminRunTip"] = "按住 Ctrl：以管理员权限运行",
+                ["Picker.AlwaysElevate"] = "以后都以管理员运行",
+                ["Picker.AlwaysElevateTip"] = "写入 rule.txt，以后双击此脚本都以管理员权限运行。",
                 ["Picker.DropHint"] = "提示：把文件或文件夹拖到本窗口，会作为参数传给脚本。",
                 ["Picker.DroppedArgsTitle"] = "已拖入参数（{0} 项）",
                 ["Picker.ClearArguments"] = "清空",

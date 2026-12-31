@@ -91,6 +91,7 @@ The default is "Ask every time", because running an unknown script straight from
 
 - Enable "Allow running scripts as administrator" on the Double-click & upgrade tab, then hold Ctrl in the picker: a shield icon appears on the Run button.
 - Clicking Run (or pressing `Ctrl+Enter`) launches the script elevated through UAC. When the option is off, holding Ctrl behaves exactly like a normal run and no icon is shown.
+- Holding Ctrl also reveals the "Always run as administrator" checkbox with a shield icon. Once ticked it stays visible after Ctrl is released and is saved to `rule.txt`; the next time the script is opened the checkbox is checked by default and Run launches it elevated. Unticking removes that preference.
 - The matching setting is `AllowElevatedRun` in `config.cfg` (default `0`, off).
 
 ### Dropped arguments
@@ -129,7 +130,7 @@ Five-level fallback: user-defined → common install paths (VS Code / Notepad++ 
 
 ### Script rules (this script only)
 
-The picker has a second checkbox, "Always do this for this script only". When checked, the script is saved to `rule.txt` using the current criteria; the next double-click in Ask mode dispatches directly without showing the picker. The global "Always do this (don't ask again)" option only appears once this checkbox is ticked, and `--ask` always shows the picker regardless of rules.
+The picker has a second checkbox, "Always do this for this script only". When checked, the script is saved to `rule.txt` using the current criteria; the next double-click in Ask mode dispatches directly without showing the picker. The "All scripts" option only appears once this checkbox is ticked; ticking it simplifies the upper label to "Always do this" and remembers the global RunMode. `--ask` always shows the picker regardless of rules (while still restoring the "Always run as administrator" checkbox state from `rule.txt`).
 
 - The file path is **always matched** and cannot be disabled.
 - Optional criteria on the Script Rules tab: `File size` (on), `Modified time` (on), `File hash` (off by default; reads the whole script to compute SHA-256 and may slow startup).
@@ -143,7 +144,7 @@ The picker has a second checkbox, "Always do this for this script only". When ch
 ### Configuration and logging
 
 - `config.cfg` is the single configuration file: program configuration (log retention, theme, language) plus behaviour settings (run mode, interpreter policy, custom paths, rule criteria) and a schema `Version`. It is created on first run, written atomically, and backed up then rebuilt if corrupted.
-- `rule.txt` stores "always for this script only" rules as five-column plain text, editable on the Script Rules tab.
+- `rule.txt` stores "always for this script only" and administrator-preference rules as six-column plain text (legacy five-column files are still supported), editable on the Script Rules tab.
 - Logs roll daily into `log\yyyyMMdd.log`, with levels plus session and process IDs. Retention is configurable, and expired files are pruned on the first run of each day.
 - The UI exposes "Open log folder", "View today's log", "Copy recent logs", and "Clean up now" for easy issue reporting.
 
@@ -239,7 +240,7 @@ The app is portable by default: everything lives in the application root, i.e. t
 | `config.cfg` | The only configuration file: program configuration (log retention, theme, language) + behaviour settings (run mode, interpreter policy, custom paths) + schema version |
 | `lang\zh-cn.lang` | Simplified Chinese language pack (shipped; rebuilt at startup when its version is missing or older) |
 | `lang\en-us.lang` | English language pack (shipped, never overwritten automatically) |
-| `rule.txt` | Per-script rules: `path|action|size|modified|hash` |
+| `rule.txt` | Per-script rules: `path|action|size|modified|hash|elevated` (legacy 5-column files supported) |
 | `log\yyyyMMdd.log` | Daily rolling runtime log |
 
 > **Breaking change**: legacy `config.json`, `%APPDATA%\Ps1Run\settings.json` and `lang\*.json` are no longer read, migrated, or deleted. Replace them manually using the formats below. Leftover files are harmless but ignored.
@@ -284,16 +285,16 @@ RuleMatchHash: 0,
 Create a plain-text file such as `lang\ja-jp.lang` with key/value pairs, and the dropdown will pick it up automatically:
 
 ```text
-Version: 7,
+Version: 8,
 Button.Save: "Save settings",
 Button.Browse: "Browse…",
 ```
 
-- `Version` is the language-pack version (currently `7`) and is never treated as UI text. When it is missing or older than the expected version, the Logs & appearance tab shows a red “!” badge, a red notice appears inside the tab, and the picker window shows a red line explaining that some text may fall back to Chinese (the pack still loads, missing keys still fall back).
+- `Version` is the language-pack version (currently `8`) and is never treated as UI text. When it is missing or older than the expected version, the Logs & appearance tab shows a red “!” badge, a red notice appears inside the tab, and the picker window shows a red line explaining that some text may fall back to Chinese (the pack still loads, missing keys still fall back).
 - Fix it with “Regenerate zh-cn.lang”, which rebuilds the Chinese pack from built-in strings. Other language packs are never overwritten automatically — add `Version` or update the text yourself.
 - Missing keys fall back in order: current language → built-in Chinese → the key name itself, so nothing renders blank.
 - The complete key set is available in `lang\zh-cn.lang`. Translate only the keys you need; the rest fall back automatically.
-- Each `rule.txt` line is `path|action|size|modified|hash`; action is `Run` or `Edit`, disabled criteria are written as `0`, modified time is UTC ISO 8601 and the hash is lowercase SHA-256.
+- Each `rule.txt` line is `path|action|size|modified|hash|elevated`; action is `Run` or `Edit`, elevated is `1` or `0` (legacy 5-column lines are read with elevated = `0`), disabled criteria are written as `0`, modified time is UTC ISO 8601 and the hash is lowercase SHA-256.
 - UI text binds through `{loc:T Key}` and refreshes immediately when the language changes.
 - XAML also carries a design-time helper, `d:DesignText.Text="Save settings"`: it only supplies placeholder text inside the designer, is skipped entirely at runtime, and real text still comes from the language pack.
 
@@ -356,7 +357,7 @@ The eight test groups:
 | Log write and retention | Level/session format, reading recent lines, retention policy, daily cleanup |
 | Program configuration | `config.cfg` generation, range normalization, corruption recovery |
 | Localization resources | `.lang` directory scan, default pack generation, missing-key fallback, legacy JSON ignored |
-| Script rules | five-column I/O, CRUD, mandatory path match, size/time/hash short-circuit, path validation |
+| Script rules | six-column I/O (legacy five-column supported), CRUD, mandatory path match, size/time/hash short-circuit, path validation |
 
 Tests run against `net11.0-windows` only, to avoid doubling the matrix. The `net48` path is covered by the dual-target build plus manual startup verification.
 

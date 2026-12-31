@@ -37,8 +37,9 @@ namespace Ps1Run.Core.Dispatch
     }
 
     /// <summary>
-    /// 选择窗返回结果。Remember=true 表示"以后都这样处理（不再询问）"（全局 RunMode），
-    /// RememberForScript=true 表示"仅此脚本"（写入 rule.txt）。两者互斥。
+    /// 选择窗返回结果。Remember=true 表示"所有脚本"全局 RunMode，
+    /// RememberForScript=true 表示"仅此脚本"（写入 rule.txt）。两者可同时勾选。
+    /// AlwaysElevate=true 表示勾选了「以后都以管理员运行」（同样写入 rule.txt）。
     /// </summary>
     public sealed class PickResult
     {
@@ -48,7 +49,8 @@ namespace Ps1Run.Core.Dispatch
             bool rememberForScript = false,
             ScriptUpgradeMode upgrade = ScriptUpgradeMode.None,
             bool elevated = false,
-            IReadOnlyList<string>? arguments = null)
+            IReadOnlyList<string>? arguments = null,
+            bool alwaysElevate = false)
         {
             Action = action;
             Remember = remember;
@@ -56,6 +58,7 @@ namespace Ps1Run.Core.Dispatch
             Upgrade = upgrade;
             Elevated = elevated;
             Arguments = arguments ?? Array.Empty<string>();
+            AlwaysElevate = alwaysElevate;
         }
 
         public LaunchAction Action { get; }
@@ -67,8 +70,11 @@ namespace Ps1Run.Core.Dispatch
         /// <summary>执行前的脚本升级方式；不升级为 None。</summary>
         public ScriptUpgradeMode Upgrade { get; }
 
-        /// <summary>是否以管理员权限执行（选择窗按住 Ctrl 执行时置为 true）。</summary>
+        /// <summary>是否以管理员权限执行（按住 Ctrl 或勾选「以后都以管理员运行」时置为 true）。</summary>
         public bool Elevated { get; }
+
+        /// <summary>是否勾选「以后都以管理员运行」，需要写入 rule.txt。</summary>
+        public bool AlwaysElevate { get; }
 
         /// <summary>执行时追加给脚本的参数（选择窗拖入的文件/文件夹）；无参数时为空。</summary>
         public IReadOnlyList<string> Arguments { get; }
@@ -82,17 +88,22 @@ namespace Ps1Run.Core.Dispatch
         public PickRequest(
             string scriptPath,
             PowerShellPreview? powerShell = null,
-            AppSettings? settings = null)
+            AppSettings? settings = null,
+            bool elevatedByRule = false)
         {
             ScriptPath = scriptPath;
             DisplayName = Path.GetFileName(scriptPath);
             PowerShell = powerShell;
             Settings = settings;
+            ElevatedByRule = elevatedByRule;
         }
 
         public string ScriptPath { get; }
 
         public string DisplayName { get; }
+
+        /// <summary>rule.txt 中该脚本已标记「以后都以管理员运行」，选择窗默认勾选并显示该项。</summary>
+        public bool ElevatedByRule { get; }
 
         /// <summary>执行时的解释器预判结果，仅用于界面标识，不改变分发行为。</summary>
         public PowerShellPreview? PowerShell { get; }
@@ -229,7 +240,8 @@ namespace Ps1Run.Core.Dispatch
         private readonly PowerShellLocator _powerShellLocator;
         private readonly EditorLocator _editorLocator;
         private readonly Action<LaunchAction>? _onRemember;
-        private readonly Action<string, LaunchAction>? _onRememberScript;
+        private readonly Action<string, LaunchAction, bool>? _onRememberScript;
+        private readonly Action<string>? _onClearElevatedRule;
         private readonly Action<PowerShellEdition, string>? _onPowerShellSelected;
         private readonly ScriptRuleMatcher? _ruleMatcher;
 
@@ -241,7 +253,8 @@ namespace Ps1Run.Core.Dispatch
             IExecutablePicker? executablePicker = null,
             Action<PowerShellEdition, string>? onPowerShellSelected = null,
             ScriptRuleMatcher? ruleMatcher = null,
-            Action<string, LaunchAction>? onRememberScript = null)
+            Action<string, LaunchAction, bool>? onRememberScript = null,
+            Action<string>? onClearElevatedRule = null)
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _picker = picker;
@@ -254,6 +267,7 @@ namespace Ps1Run.Core.Dispatch
             _onPowerShellSelected = onPowerShellSelected;
             _ruleMatcher = ruleMatcher;
             _onRememberScript = onRememberScript;
+            _onClearElevatedRule = onClearElevatedRule;
         }
 
         public DispatchDecision Decide(CommandLineOptions options)
@@ -319,18 +333,33 @@ namespace Ps1Run.Core.Dispatch
                         return AskUser(scriptPath!);
                     }
 
-                    return new DispatchDecision(LaunchAction.Run, scriptPath, ExitCodes.Success, "运行方式=执行");
+                    // 已标记「以后都以管理员运行」的脚本，在执行模式下也沿用提权，不弹窗
+                    var runElevated = HasElevatedRule(scriptPath!);
+                    return new DispatchDecision(
+                        LaunchAction.Run,
+                        scriptPath,
+                        ExitCodes.Success,
+                        runElevated ? "运行方式=执行（规则要求管理员权限）" : "运行方式=执行",
+                        elevated: runElevated);
                 case RunMode.Edit:
                     return new DispatchDecision(LaunchAction.Edit, scriptPath, ExitCodes.Success, "运行方式=编辑");
                 default:
-                    // Ask 模式：先查 rule.txt，命中直接分发，未命中才弹窗
+                    // Ask 模式：先查 rule.txt，命中直接分发，未命中才弹窗；
+                    // 带管理员偏好的规则仍打开选择窗，让「以后都以管理员运行」默认勾选并显示。
                     if (_ruleMatcher is not null
                         && _ruleMatcher.TryMatch(scriptPath!, _settings, out var rule, out var matchedBy)
                         && rule is not null)
                     {
-                        var ruleReason = "命中脚本规则（" + (matchedBy ?? "文件路径") + "）：" + rule.Path;
-                        DiagnosticsLog.Info(ruleReason + " → " + rule.Action);
-                        return new DispatchDecision(rule.Action, scriptPath, ExitCodes.Success, ruleReason);
+                        if (!rule.Elevated)
+                        {
+                            var ruleReason = "命中脚本规则（" + (matchedBy ?? "文件路径") + "）：" + rule.Path;
+                            DiagnosticsLog.Info(ruleReason + " → " + rule.Action);
+                            return new DispatchDecision(rule.Action, scriptPath, ExitCodes.Success, ruleReason);
+                        }
+
+                        DiagnosticsLog.Info(
+                            "命中管理员规则（" + (matchedBy ?? "文件路径") + "）：" + rule.Path
+                            + " → 打开选择窗并默认勾选管理员选项");
                     }
 
                     return AskUser(scriptPath!);
@@ -348,7 +377,9 @@ namespace Ps1Run.Core.Dispatch
                     "缺少选择窗实现（无交互桌面）");
             }
 
-            var result = _picker.Pick(new PickRequest(scriptPath, PreviewPowerShell(scriptPath), _settings));
+            var elevatedByRule = HasElevatedRule(scriptPath);
+            var result = _picker.Pick(
+                new PickRequest(scriptPath, PreviewPowerShell(scriptPath), _settings, elevatedByRule));
             if (result is null)
             {
                 return new DispatchDecision(
@@ -372,15 +403,22 @@ namespace Ps1Run.Core.Dispatch
                 reason += "（记住选择）";
             }
 
-            if (result.RememberForScript)
+            var rememberElevated = result.AlwaysElevate && result.Action == LaunchAction.Run;
+            if (result.RememberForScript || rememberElevated)
             {
-                // "仅此脚本"：交给宿主按当前判断标准写 rule.txt
-                _onRememberScript?.Invoke(scriptPath, result.Action);
-                reason += "（记住此脚本）";
+                // "仅此脚本" / "以后都以管理员运行"：交给宿主按当前判断标准写 rule.txt
+                _onRememberScript?.Invoke(scriptPath, result.Action, rememberElevated);
+                reason += rememberElevated ? "（记住此脚本·管理员权限）" : "（记住此脚本）";
+            }
+            else if (elevatedByRule && result.Action == LaunchAction.Run)
+            {
+                // 取消勾选「以后都以管理员运行」：清除之前写入的管理员规则
+                _onClearElevatedRule?.Invoke(scriptPath);
+                reason += "（清除管理员偏好）";
             }
 
             // 管理员执行需要设置里显式允许，否则忽略选择窗的请求
-            var elevated = result.Elevated
+            var elevated = (result.Elevated || rememberElevated)
                 && result.Action == LaunchAction.Run
                 && _settings.AllowElevatedRun;
             if (elevated)
@@ -406,6 +444,12 @@ namespace Ps1Run.Core.Dispatch
                 elevated,
                 arguments);
         }
+
+        /// <summary>rule.txt 中该脚本是否已标记「以后都以管理员运行」。</summary>
+        private bool HasElevatedRule(string scriptPath) =>
+            _ruleMatcher is not null
+            && _ruleMatcher.TryMatch(scriptPath, _settings, out var rule, out _)
+            && rule?.Elevated == true;
 
         /// <summary>
         /// 执行模式下的升级提示条件：两个开关都开启、脚本预判为 PS5 模式，且 PS7 可用。

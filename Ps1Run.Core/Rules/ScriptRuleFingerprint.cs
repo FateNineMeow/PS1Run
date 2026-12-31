@@ -18,7 +18,8 @@ namespace Ps1Run.Core.Rules
             string scriptPath,
             LaunchAction action,
             AppSettings settings,
-            IFileSystem? fileSystem = null)
+            IFileSystem? fileSystem = null,
+            bool elevated = false)
         {
             if (string.IsNullOrWhiteSpace(scriptPath))
             {
@@ -51,10 +52,11 @@ namespace Ps1Run.Core.Rules
                     ? fs.GetLastWriteTimeUtc(fullPath).ToString("O", CultureInfo.InvariantCulture)
                     : "0",
                 Hash = settings.RuleMatchHash ? ComputeHash(fs, fullPath) : "0",
+                Elevated = elevated,
             };
         }
 
-        /// <summary>全局标准变化后重写一条规则的指纹列（保留原动作）。</summary>
+        /// <summary>全局标准变化后重写一条规则的指纹列（保留原动作与管理员偏好）。</summary>
         public static ScriptRule Refresh(ScriptRule rule, AppSettings settings, IFileSystem? fileSystem = null)
         {
             if (rule is null)
@@ -67,6 +69,7 @@ namespace Ps1Run.Core.Rules
             {
                 Path = rule.Path,
                 Action = rule.Action,
+                Elevated = rule.Elevated,
                 Size = settings.RuleMatchSize && fs.FileExists(rule.Path) ? fs.GetFileLength(rule.Path) : 0,
                 ModifiedTimeUtc = settings.RuleMatchModifiedTime && fs.FileExists(rule.Path)
                     ? fs.GetLastWriteTimeUtc(rule.Path).ToString("O", CultureInfo.InvariantCulture)

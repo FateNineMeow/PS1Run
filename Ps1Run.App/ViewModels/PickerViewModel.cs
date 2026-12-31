@@ -25,6 +25,8 @@ namespace Ps1Run.App.ViewModels
         private bool _isUpgradeAvailable;
         private bool _rememberChoice;
         private bool _rememberForScript;
+        private bool _alwaysElevate;
+        private readonly bool _elevatedByRule;
         private bool _upgradeEnabled;
         private bool _permanentUpgrade;
         private readonly List<string> _droppedArguments = new List<string>();
@@ -38,6 +40,8 @@ namespace Ps1Run.App.ViewModels
                 : Path.GetFileName(ScriptPath);
             _settings = request.Settings;
             _powerShell = request.PowerShell;
+            _elevatedByRule = request.ElevatedByRule;
+            _alwaysElevate = _elevatedByRule && AllowElevatedRun;
             _configWarningText = BuildConfigWarning(_settings);
             RefreshUpgradeState();
         }
@@ -155,6 +159,13 @@ namespace Ps1Run.App.ViewModels
             OnPropertyChanged(nameof(ConfigWarningText));
             OnPropertyChanged(nameof(HasConfigWarning));
             OnPropertyChanged(nameof(AllowElevatedRun));
+
+            // 关闭「允许以管理员权限运行脚本」时复位管理员偏好，避免隐藏选项仍生效
+            if (!AllowElevatedRun && _alwaysElevate)
+            {
+                _alwaysElevate = false;
+                OnPropertyChanged(nameof(AlwaysElevate));
+            }
         }
 
         /// <summary>按当前设置重算升级选项的可见性与可用性。</summary>
@@ -261,6 +272,7 @@ namespace Ps1Run.App.ViewModels
 
                 _rememberChoice = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RememberChoice)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RememberScriptText)));
             }
         }
 
@@ -283,7 +295,34 @@ namespace Ps1Run.App.ViewModels
                 {
                     _rememberChoice = false;
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RememberChoice)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RememberScriptText)));
                 }
+            }
+        }
+
+        /// <summary>
+        /// 「以后都这样处理」的显示文字：默认「以后都这样处理（仅此脚本）」，
+        /// 勾选「所有脚本」后变为「以后都这样处理」。
+        /// </summary>
+        public string RememberScriptText =>
+            _rememberChoice ? L("Picker.RememberScriptAll") : L("Picker.RememberScript");
+
+        /// <summary>
+        /// 「以后都以管理员运行」：按住 Ctrl 时显示，勾选后即使松开 Ctrl 也不隐藏；
+        /// 勾选时写入 rule.txt，下次打开该脚本默认选中并显示。
+        /// </summary>
+        public bool AlwaysElevate
+        {
+            get => _alwaysElevate;
+            set
+            {
+                if (_alwaysElevate == value)
+                {
+                    return;
+                }
+
+                _alwaysElevate = value;
+                OnPropertyChanged(nameof(AlwaysElevate));
             }
         }
 
@@ -364,7 +403,8 @@ namespace Ps1Run.App.ViewModels
                 confirmed && RememberForScript,
                 upgrade,
                 confirmed && elevated && AllowElevatedRun,
-                action == LaunchAction.Run ? _droppedArguments.ToArray() : Array.Empty<string>());
+                action == LaunchAction.Run ? _droppedArguments.ToArray() : Array.Empty<string>(),
+                confirmed && action == LaunchAction.Run && AllowElevatedRun && _alwaysElevate);
         }
 
         /// <summary>

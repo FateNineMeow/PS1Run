@@ -126,7 +126,8 @@ namespace Ps1Run.App
                     executablePicker: executablePicker,
                     onPowerShellSelected: (edition, path) => RememberPowerShell(store, edition, path),
                     ruleMatcher: new ScriptRuleMatcher(),
-                    onRememberScript: (path, action) => RememberScript(store, path, action));
+                    onRememberScript: (path, action, elevated) => RememberScript(store, path, action, elevated),
+                    onClearElevatedRule: path => ClearElevatedRule(path));
 
                 var decision = dispatcher.Decide(options);
                 DiagnosticsLog.Info(
@@ -291,18 +292,25 @@ namespace Ps1Run.App
             }
         }
 
-        /// <summary>"仅此脚本"：按当前判断标准计算指纹并写入 rule.txt；取消选择不会调用这里。</summary>
-        private static void RememberScript(SettingsStore store, string scriptPath, LaunchAction action)
+        /// <summary>
+        /// "仅此脚本" / "以后都以管理员运行"：按当前判断标准计算指纹并写入 rule.txt；
+        /// 取消选择不会调用这里。
+        /// </summary>
+        private static void RememberScript(
+            SettingsStore store,
+            string scriptPath,
+            LaunchAction action,
+            bool elevated)
         {
             try
             {
                 var settings = store.Load();
-                var rule = ScriptRuleFingerprint.Create(scriptPath, action, settings);
+                var rule = ScriptRuleFingerprint.Create(scriptPath, action, settings, elevated: elevated);
                 ScriptRuleStore.Upsert(rule);
                 DiagnosticsLog.Info(
                     "已记住此脚本规则：" + rule.Path + " → " + rule.Action
                     + "（大小=" + rule.SizeText + " 修改时间=" + rule.ModifiedTimeUtc
-                    + " HASH=" + rule.HashText + "）");
+                    + " HASH=" + rule.HashText + " 管理员=" + rule.ElevatedToken + "）");
             }
             catch (IOException ex)
             {
@@ -311,6 +319,38 @@ namespace Ps1Run.App
             catch (UnauthorizedAccessException ex)
             {
                 DiagnosticsLog.Error("保存脚本规则失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>取消勾选「以后都以管理员运行」时，删除此前写入的管理员规则。</summary>
+        private static void ClearElevatedRule(string scriptPath)
+        {
+            try
+            {
+                var normalized = ScriptRuleFingerprint.Normalize(scriptPath);
+                foreach (var rule in ScriptRuleStore.Load())
+                {
+                    if (!rule.Elevated
+                        || !string.Equals(rule.Path, normalized, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (ScriptRuleStore.Remove(rule.Path))
+                    {
+                        DiagnosticsLog.Info("已清除脚本管理员偏好：" + rule.Path);
+                    }
+
+                    break;
+                }
+            }
+            catch (IOException ex)
+            {
+                DiagnosticsLog.Error("清除脚本管理员规则失败：" + ex.Message);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                DiagnosticsLog.Error("清除脚本管理员规则失败：" + ex.Message);
             }
         }
 
